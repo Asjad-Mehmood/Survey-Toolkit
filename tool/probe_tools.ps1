@@ -24,10 +24,10 @@ $programs = @(
      installer = 'SlopeCalculator-Setup.exe'; key = 'SlopeCalculator'; exe = 'SlopeCalculator.exe' }
 )
 $zips = @(
-  @{ id = 'roadpro'; name = 'RoadPro'; url = 'https://www.exceltokml.com/roadpro/RoadPro.zip'
+  @{ id = 'roadpro'; name = 'RoadPro'; url = 'https://www.surveyxdigital.com/roadpro/RoadPro.zip'
      versionFile = 'RoadPro.lsp'; pattern = 'Version\s*:\s*([0-9][0-9.]*)' },
   @{ id = 'folder-manager'; name = 'Project Folder Manager'
-     url = 'https://www.exceltokml.com/project-folder-manager/Project_Folder_Manager.zip'
+     url = 'https://www.surveyxdigital.com/project-folder-manager/Project_Folder_Manager.zip'
      versionFile = 'Project_Folder_Manager.hta'; pattern = 'PROJECT FOLDER MANAGER\s+v([0-9][0-9.]*)' }
 )
 

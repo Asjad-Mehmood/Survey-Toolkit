@@ -143,7 +143,7 @@ class ToolInstaller {
     final open = await _openProgram(t, current);
     if (open != null) {
       log('  blocked: $open is running');
-      return JobResult.blocked('Close ${t.name} first, then press ${from == null ? 'Install' : 'Update'} again.');
+      return JobResult.blocked(_closeFirst(t, open, from == null ? 'Install' : 'Update'));
     }
 
     File? file;
@@ -175,13 +175,8 @@ class ToolInstaller {
       }
       log('  done: ${found.version}');
       if (current != null && current.oldCopy) _removeOldCopy(t, current);
-      final note = t.install.kind == 'autocad-bundle' && await _isRunning('acad.exe')
-          ? ' AutoCAD loads it the next time it starts.'
-          : '';
       return JobResult.done(
-        from == null
-            ? '${t.name} ${found.version} is installed.$note'
-            : '${t.name} is updated to ${found.version}.$note',
+        from == null ? '${t.name} ${found.version} is installed.' : '${t.name} is updated to ${found.version}.',
         version: found.version,
       );
     } on _Refused catch (e) {
@@ -209,10 +204,18 @@ class ToolInstaller {
   }
 
   /// The tool's program, when it is running (installers close it by force)
+  /// What to do when [running] is open: close it, then press the button again
+  String _closeFirst(FeedTool t, String running, String button) => running.toLowerCase() == 'acad.exe'
+      ? 'Close AutoCAD and Civil 3D first (save your drawings), then press $button again. ${t.name} loads the next time AutoCAD starts.'
+      : 'Close ${t.name} first, then press $button again.';
+
   Future<String?> _openProgram(FeedTool t, [Installed? current]) async {
     final names = switch (t.install.kind) {
       'installer' => [...t.install.exe, if (current?.program != null) p.basename(current!.program!)],
       'zip' => [?t.install.main],
+      // AutoCAD (Civil 3D and Map 3D run as acad.exe too) keeps the plugin it loaded at start-up:
+      // updating while it's open looked as if nothing changed, so it's closed first
+      'autocad-bundle' => const ['acad.exe'],
       _ => const <String>[],
     };
     for (final n in names) {
@@ -393,7 +396,7 @@ class ToolInstaller {
     final why = cannotUninstall(t, current);
     if (why != null) return _fail(t, why);
     final open = await _openProgram(t);
-    if (open != null) return JobResult.blocked('Close ${t.name} first, then press Uninstall again.');
+    if (open != null) return JobResult.blocked(_closeFirst(t, open, 'Uninstall'));
     try {
       switch (t.install.kind) {
         case 'installer':

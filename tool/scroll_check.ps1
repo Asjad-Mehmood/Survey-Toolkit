@@ -99,7 +99,7 @@ $srv | Stop-Process -Force -ErrorAction SilentlyContinue
 Summary '### Slope Calculator''s web app'
 # a short window, so its sign-in page (the preview isn't signed in) is taller than the window
 $p = Open '--preview=slope' 1000 520
-Start-Sleep -Seconds 25 # the web app loads from exceltokml.com
+Start-Sleep -Seconds 25 # the web app loads from surveyxdigital.com
 # the wheel over the lower part of the page; the top part (the app's logo and name), away from
 # the mouse, shows whether the page moved: a field lighting up under the mouse doesn't count
 $xy = At $p 0.6 0.8
