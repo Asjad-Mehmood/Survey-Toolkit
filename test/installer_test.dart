@@ -217,6 +217,23 @@ void main() {
       expect(Directory(pc.places.downloads).listSync(), isEmpty);
     });
 
+    test('AutoCAD open: refused with "close AutoCAD first", nothing changed', () async {
+      final old = roadproZip('3.4'), fresh = roadproZip('3.5');
+      pc.served[roadproUrl] = old;
+      await pc.installer().install(roadpro(old, version: '3.4'));
+      pc.served[roadproUrl] = fresh;
+      pc.running.add('acad.exe');
+      final current = await pc.detector.find(roadpro(fresh));
+      final r = await pc.installer().install(roadpro(fresh), current: current);
+      expect(r.ok, isFalse);
+      expect(r.message, contains('Close AutoCAD and Civil 3D first'));
+      expect((await pc.detector.find(roadpro(fresh))).version, '3.4');
+      // closed: the update goes through
+      pc.running.remove('acad.exe');
+      final again = await pc.installer().install(roadpro(fresh), current: current);
+      expect(again.message, 'RoadPro is updated to 3.5.');
+    });
+
     test('updates in place, with nothing left over from the swap', () async {
       final old = roadproZip('3.4'), fresh = roadproZip('3.5');
       pc.served[roadproUrl] = old;
