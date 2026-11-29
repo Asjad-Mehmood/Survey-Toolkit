@@ -126,13 +126,13 @@ foreach ($p in $programs) {
   Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $f
   $v = $rel.tag_name.TrimStart('v')
   $want[$p.id] = $v
-  $tools += @{ id = $p.id; name = $p.name; platform = 'Windows'; page = 'https://www.exceltokml.com/'; version = $v
+  $tools += @{ id = $p.id; name = $p.name; platform = 'Windows'; page = 'https://www.surveyxdigital.com/'; version = $v
     download = @{ url = $asset.browser_download_url; file = $p.file; size = $asset.size; sha256 = (Sha $f) }
     # as the website's feed says (lib/toolkit/tools.ts): which installers open the program afterwards
     install = @{ kind = 'installer'; registryKey = $p.key; exe = $p.exe; silentArgs = @('/S'); opensAfterSilentInstall = $p.opens } }
 }
 $zips = @(
-  @{ id = 'roadpro'; name = 'RoadPro'; url = 'https://www.exceltokml.com/roadpro/RoadPro.zip'; file = 'RoadPro.zip'
+  @{ id = 'roadpro'; name = 'RoadPro'; url = 'https://www.surveyxdigital.com/roadpro/RoadPro.zip'; file = 'RoadPro.zip'
      inner = 'RoadPro.lsp'; pattern = 'Version\s*:\s*([0-9.]+)'
      install = @{ kind = 'autocad-bundle'; files = @('RoadPro.lsp', 'RP_PAVER.pat', 'README.txt'); keep = @(); main = 'RoadPro.lsp' } }
 )
@@ -143,21 +143,21 @@ foreach ($z in $zips) {
   Expand-Archive -Path $f -DestinationPath $x -Force
   $v = [regex]::Match((Get-Content (Join-Path $x $z.inner) -Raw), $z.pattern).Groups[1].Value
   $want[$z.id] = $v
-  $tools += @{ id = $z.id; name = $z.name; platform = 'Windows'; page = 'https://www.exceltokml.com/'; version = $v
+  $tools += @{ id = $z.id; name = $z.name; platform = 'Windows'; page = 'https://www.surveyxdigital.com/'; version = $v
     download = @{ url = $z.url; file = $z.file; size = (Get-Item $f).Length; sha256 = (Sha $f) }; install = $z.install }
 }
 $feed = Join-Path $work 'feed.json'
 @{ schema = 1; tools = $tools } | ConvertTo-Json -Depth 6 | Set-Content -Path $feed -Encoding utf8
 
 # Project Folder Manager 6.2 as the Toolkit installed it before version 7: a zip in its own folder
-$z = @{ url = 'https://www.exceltokml.com/project-folder-manager/Project_Folder_Manager.zip'; file = 'Project_Folder_Manager.zip' }
+$z = @{ url = 'https://www.surveyxdigital.com/project-folder-manager/Project_Folder_Manager.zip'; file = 'Project_Folder_Manager.zip' }
 $f = Join-Path $work "feed-$($z.file)"
 Invoke-WebRequest -Uri $z.url -OutFile $f
 $x = Join-Path $work 'x-folder-manager'
 Expand-Archive -Path $f -DestinationPath $x -Force
 $v6 = [regex]::Match((Get-Content (Join-Path $x 'Project_Folder_Manager.hta') -Raw), 'PROJECT FOLDER MANAGER\s+v([0-9.]+)').Groups[1].Value
 $feed6 = Join-Path $work 'feed-6.json'
-@{ schema = 1; tools = @(@{ id = 'folder-manager'; name = 'Project Folder Manager'; platform = 'Windows'; page = 'https://www.exceltokml.com/'; version = $v6
+@{ schema = 1; tools = @(@{ id = 'folder-manager'; name = 'Project Folder Manager'; platform = 'Windows'; page = 'https://www.surveyxdigital.com/'; version = $v6
   download = @{ url = $z.url; file = $z.file; size = (Get-Item $f).Length; sha256 = (Sha $f) }
   install = @{ kind = 'zip'; files = @('Project_Folder_Manager.exe', 'Project_Folder_Manager.hta', 'READ_ME.txt', 'dashboard_icon.ico'); keep = @('Project_Folder_Manager_config.txt'); main = 'Project_Folder_Manager.exe' } }) } |
   ConvertTo-Json -Depth 6 | Set-Content -Path $feed6 -Encoding utf8
@@ -342,7 +342,7 @@ Start-Sleep -Seconds 2
 $p = Start-Process -FilePath $exe -ArgumentList '--preview=slope' -PassThru
 Check (WaitFor { $p.Refresh(); $p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -eq 'Survey Toolkit' } 30) 'the workspace opens'
 Check (WaitFor { Test-Path (Join-Path $home_ 'WebView') } 30) 'WebView2 runs, keeping its data in the Toolkit''s folder'
-Start-Sleep -Seconds 20 # the web app loads from exceltokml.com
+Start-Sleep -Seconds 20 # the web app loads from surveyxdigital.com
 Check (-not $p.HasExited) 'still running with the web app inside'
 Shot 'workspace' 'Slope Calculator''s web app inside the Toolkit''s window'
 

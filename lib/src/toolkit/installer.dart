@@ -176,9 +176,7 @@ class ToolInstaller {
       log('  done: ${found.version}');
       if (current != null && current.oldCopy) _removeOldCopy(t, current);
       return JobResult.done(
-        from == null
-            ? '${t.name} ${found.version} is installed.'
-            : '${t.name} is updated to ${found.version}.',
+        from == null ? '${t.name} ${found.version} is installed.' : '${t.name} is updated to ${found.version}.',
         version: found.version,
       );
     } on _Refused catch (e) {
