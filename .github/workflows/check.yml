@@ -105,6 +105,8 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # an old Slope Calculator for the update test is in its private repository
+          DEPS_TOKEN: ${{ secrets.DEPS_TOKEN || secrets.RELEASES_TOKEN }}
         run: pwsh tool/windows_check.ps1 installer\SurveyToolkit-Setup.exe shots
 
       # a screenshot at each step; the checklist is on the run's summary page

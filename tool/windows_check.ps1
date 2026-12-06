@@ -211,7 +211,18 @@ StopTools
 Step '5. An update: Slope Calculator 1.0.2 to the latest'
 # 5. an update: an older Slope Calculator (its v1.0.2 installer), then the Toolkit brings it up to date
 $old = Join-Path $work 'SlopeCalculator-Setup-1.0.2.exe'
-Invoke-WebRequest -Uri 'https://github.com/Asjad-Mehmood/Slope-calculator-/releases/download/v1.0.2/SlopeCalculator-Setup.exe' -OutFile $old
+# Slope-calculator- is private: the old installer comes through the API with DEPS_TOKEN (which needs
+# read access to it), from the release's asset
+if (-not $env:DEPS_TOKEN) { throw 'DEPS_TOKEN is needed for the old Slope Calculator installer (Slope-calculator- is private)' }
+$gh = @{ Authorization = "Bearer $env:DEPS_TOKEN"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'survey-toolkit-check' }
+try {
+  $rel = Invoke-RestMethod -Headers $gh -Uri 'https://api.github.com/repos/Asjad-Mehmood/Slope-calculator-/releases/tags/v1.0.2'
+} catch {
+  throw "The old Slope Calculator release can't be read: give the DEPS_TOKEN token read access to Slope-calculator- ($($_.Exception.Message))"
+}
+$asset = $rel.assets | Where-Object { $_.name -eq 'SlopeCalculator-Setup.exe' } | Select-Object -First 1
+$gh.Accept = 'application/octet-stream'
+Invoke-WebRequest -Headers $gh -Uri $asset.url -OutFile $old
 $null = RunAndWait $old @('/S')
 $before = Detect 'before-update'
 Check ($before.tools.slope.version -eq '1.0.2') 'Slope Calculator 1.0.2 to start from'
