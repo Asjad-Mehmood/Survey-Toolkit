@@ -15,6 +15,7 @@ import '../toolkit/status.dart';
 import '../toolkit/toolkit_model.dart';
 import '../ui/settings.dart';
 import '../ui/theme.dart';
+import '../ui/tour.dart';
 import '../ui/widgets.dart';
 import '../update/auto_update.dart';
 import '../update/update_prefs.dart';
@@ -85,102 +86,108 @@ class _ToolsScreenState extends State<ToolsScreen> {
           t,
     ];
 
-    final toolsSection = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.grid_view_rounded, size: 20, color: highlightColour(Theme.of(context).brightness)),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    'Your tools',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.ink, letterSpacing: -0.2),
-                  ),
-                ),
-              ],
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<_Show>(
-                key: const ValueKey('show'),
-                showSelectedIcon: false,
-                segments: [
-                  const ButtonSegment(value: _Show.all, label: Text('All')),
-                  const ButtonSegment(value: _Show.installed, label: Text('Installed')),
-                  ButtonSegment(value: _Show.updates, label: Text(updates > 0 ? 'Updates ($updates)' : 'Updates')),
-                ],
-                selected: {_show},
-                onSelectionChanged: (v) => setState(() => _show = v.first),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (tools.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 40),
-            child: Text(
-              q.isNotEmpty
-                  ? 'No tool matches "$_search".'
-                  : _show == _Show.updates
-                  ? 'Everything is up to date.'
-                  : 'Nothing installed yet.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.muted),
-            ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, box) {
-              final scale = MediaQuery.textScalerOf(context).scale(1);
-              final columns = box.maxWidth >= 1040 * scale
-                  ? 3
-                  : box.maxWidth >= 600 * scale
-                  ? 2
-                  : 1;
-              const gap = 18.0;
-              final width = (box.maxWidth - gap * (columns - 1)) / columns;
-              // a row of cards is as tall as its tallest, so the buttons line up
-              return Column(
+    final toolsSection = TourAnchor(
+      id: 'tools',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var i = 0; i < tools.length; i += columns) ...[
-                    if (i > 0) const SizedBox(height: gap),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var k = i; k < i + columns; k++) ...[
-                            if (k > i) const SizedBox(width: gap),
-                            SizedBox(
-                              width: width,
-                              child: k < tools.length ? ToolCard(tool: tools[k], model: model) : null,
-                            ),
-                          ],
-                        ],
-                      ),
+                  Icon(Icons.grid_view_rounded, size: 20, color: highlightColour(Theme.of(context).brightness)),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'Your tools',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.ink, letterSpacing: -0.2),
                     ),
-                  ],
+                  ),
                 ],
-              );
-            },
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<_Show>(
+                  key: const ValueKey('show'),
+                  showSelectedIcon: false,
+                  segments: [
+                    const ButtonSegment(value: _Show.all, label: Text('All')),
+                    const ButtonSegment(value: _Show.installed, label: Text('Installed')),
+                    ButtonSegment(value: _Show.updates, label: Text(updates > 0 ? 'Updates ($updates)' : 'Updates')),
+                  ],
+                  selected: {_show},
+                  onSelectionChanged: (v) => setState(() => _show = v.first),
+                ),
+              ),
+            ],
           ),
-      ],
+          const SizedBox(height: 16),
+          if (tools.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Text(
+                q.isNotEmpty
+                    ? 'No tool matches "$_search".'
+                    : _show == _Show.updates
+                    ? 'Everything is up to date.'
+                    : 'Nothing installed yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, box) {
+                final scale = MediaQuery.textScalerOf(context).scale(1);
+                final columns = box.maxWidth >= 1040 * scale
+                    ? 3
+                    : box.maxWidth >= 600 * scale
+                    ? 2
+                    : 1;
+                const gap = 18.0;
+                final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                // a row of cards is as tall as its tallest, so the buttons line up
+                return Column(
+                  children: [
+                    for (var i = 0; i < tools.length; i += columns) ...[
+                      if (i > 0) const SizedBox(height: gap),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var k = i; k < i + columns; k++) ...[
+                              if (k > i) const SizedBox(width: gap),
+                              SizedBox(
+                                width: width,
+                                child: k < tools.length ? ToolCard(tool: tools[k], model: model) : null,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
     );
 
     final side = [
-      _UpdatesCard(
-        model: model,
-        onUpdateAll: model.jobRunning ? null : _updateAll,
-        onCheck: model.busy ? null : _check,
+      TourAnchor(
+        id: 'updates',
+        child: _UpdatesCard(
+          model: model,
+          onUpdateAll: model.jobRunning ? null : _updateAll,
+          onCheck: model.busy ? null : _check,
+        ),
       ),
       const SizedBox(height: 18),
       _ActivityCard(model: model),
@@ -305,27 +312,30 @@ class _TopBar extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 520),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: TextField(
-                  key: const ValueKey('search'),
-                  onChanged: onSearch,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: narrow ? 'Search tools…' : 'Search tools… (e.g. Excel to KML)',
-                    prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.muted),
-                    prefixIconConstraints: const BoxConstraints(minWidth: 42),
-                    fillColor: c.card,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                    border: OutlineInputBorder(
-                      borderRadius: round,
-                      borderSide: BorderSide(color: c.line),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: round,
-                      borderSide: BorderSide(color: c.line),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: round,
-                      borderSide: BorderSide(color: highlightColour(brightness), width: 1.5),
+                child: TourAnchor(
+                  id: 'search',
+                  child: TextField(
+                    key: const ValueKey('search'),
+                    onChanged: onSearch,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: narrow ? 'Search tools…' : 'Search tools… (e.g. Excel to KML)',
+                      prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.muted),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 42),
+                      fillColor: c.card,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                      border: OutlineInputBorder(
+                        borderRadius: round,
+                        borderSide: BorderSide(color: c.line),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: round,
+                        borderSide: BorderSide(color: c.line),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: round,
+                        borderSide: BorderSide(color: highlightColour(brightness), width: 1.5),
+                      ),
                     ),
                   ),
                 ),
@@ -392,10 +402,13 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           if (settings != null)
-            IconButton(
-              tooltip: brightness == Brightness.light ? 'Dark mode' : 'Light mode',
-              onPressed: () => settings!.cycleTheme(brightness),
-              icon: Icon(brightness == Brightness.light ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+            TourAnchor(
+              id: 'theme',
+              child: IconButton(
+                tooltip: brightness == Brightness.light ? 'Dark mode' : 'Light mode',
+                onPressed: () => settings!.cycleTheme(brightness),
+                icon: Icon(brightness == Brightness.light ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+              ),
             ),
         ],
       ),
