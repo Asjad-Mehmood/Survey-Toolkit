@@ -41,16 +41,21 @@ class AppInfo {
   Future<void> report() => openUrl(reportUrl);
 }
 
-/// The Help box. [shortcuts] opens the program's keyboard shortcuts, when it has them.
-Future<void> showHelp(BuildContext context, AppInfo info, {VoidCallback? shortcuts}) => showDialog<void>(
-  context: context,
-  builder: (context) => HelpDialog(info: info, shortcuts: shortcuts),
-);
+/// The Help box. [shortcuts] opens the program's keyboard shortcuts and [tour] its guided tour,
+/// when it has them.
+Future<void> showHelp(BuildContext context, AppInfo info, {VoidCallback? shortcuts, VoidCallback? tour}) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => HelpDialog(info: info, shortcuts: shortcuts, tour: tour),
+    );
 
 class HelpDialog extends StatelessWidget {
-  const HelpDialog({super.key, required this.info, this.shortcuts});
+  const HelpDialog({super.key, required this.info, this.shortcuts, this.tour});
   final AppInfo info;
   final VoidCallback? shortcuts;
+
+  /// The guided tour of the buttons
+  final VoidCallback? tour;
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +110,11 @@ class HelpDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              if (tour != null)
+                item(Icons.slideshow_outlined, 'Take the tour', 'What each button does, one at a time', () {
+                  nav.pop();
+                  tour!();
+                }),
               item(
                 Icons.new_releases_outlined,
                 "What's new",
