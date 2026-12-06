@@ -19,6 +19,17 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+/// The message to show for a failed call. The website answers {"error": "…"}; its host (Vercel) answers
+/// {"error": {"code": "…", "message": "…"}} when the site itself is down or paused, so both are read.
+String apiErrorMessage(Map<String, Object?> json, int status) {
+  final e = json['error'];
+  if (e is String && e.trim().isNotEmpty) return e;
+  if (e is Map && e['message'] is String && (e['message'] as String).trim().isNotEmpty) {
+    return 'surveyxdigital.com isn\'t available right now (${e['message']}). Try again later.';
+  }
+  return 'The server answered $status.';
+}
+
 class Api {
   Api({required this.base, required this.client, this.platform = 'windows'});
 
@@ -54,11 +65,7 @@ class Api {
       // an empty or non-JSON reply
     }
     if (res.statusCode >= 400) {
-      throw ApiError(
-        (json['error'] as String?) ?? 'The server answered ${res.statusCode}.',
-        status: res.statusCode,
-        data: json,
-      );
+      throw ApiError(apiErrorMessage(json, res.statusCode), status: res.statusCode, data: json);
     }
     return json;
   }
