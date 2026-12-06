@@ -41,7 +41,13 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AutoDraftView(store: Store.memory(), client: site, dropFiles: false, signinCode: () async => 'a' * 64),
+          body: AutoDraftView(
+            store: Store.memory(),
+            client: site,
+            dropFiles: false,
+            autoTour: false,
+            signinCode: () async => 'a' * 64,
+          ),
         ),
       ),
     );
