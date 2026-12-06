@@ -35,7 +35,7 @@ dependencies:
   auto_draft:
     git:
       url: https://github.com/Asjad-Mehmood/auto-draft-app.git
-      ref: 746293e4de30a1c8b1b627e1c513eb323064e398
+      ref: 16252943dbd01e14f666a2d2858f58e063a9d8b4
   crypto: ^3.0.8
   file_selector: ^1.1.0
   flutter:
@@ -47,7 +47,7 @@ dependencies:
   project_folder_manager:
     git:
       url: https://github.com/Asjad-Mehmood/Project-manager.git
-      ref: 914a428db0ba3918fc8a0d9b13c9ff485ff78d5a
+      ref: fe40fa4fe84f64d2400f11d8c35cfa844f994f56
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   # 0.4.0 with pen presses sent where the pen is (third_party/webview_windows/README.toolkit.md)

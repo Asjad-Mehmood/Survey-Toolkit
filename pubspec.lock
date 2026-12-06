@@ -29,8 +29,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "746293e4de30a1c8b1b627e1c513eb323064e398"
-      resolved-ref: "746293e4de30a1c8b1b627e1c513eb323064e398"
+      ref: "16252943dbd01e14f666a2d2858f58e063a9d8b4"
+      resolved-ref: "16252943dbd01e14f666a2d2858f58e063a9d8b4"
       url: "https://github.com/Asjad-Mehmood/auto-draft-app.git"
     source: git
     version: "1.0.0+1"
@@ -445,8 +445,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "914a428db0ba3918fc8a0d9b13c9ff485ff78d5a"
-      resolved-ref: "914a428db0ba3918fc8a0d9b13c9ff485ff78d5a"
+      ref: fe40fa4fe84f64d2400f11d8c35cfa844f994f56
+      resolved-ref: fe40fa4fe84f64d2400f11d8c35cfa844f994f56
       url: "https://github.com/Asjad-Mehmood/Project-manager.git"
     source: git
     version: "7.0.0+1"
