@@ -114,10 +114,10 @@ $tools = @()
 $want = @{}
 $programs = @(
   @{ id = 'excel-to-kml'; name = 'Excel to KML'; repo = 'Asjad-Mehmood/kml-convertor'; file = 'ExcelToKML-Setup.exe'; key = 'ExcelToKMLPro'; exe = @('ExcelToKML.exe', 'ExcelToKMLPro.exe'); opens = $true },
-  @{ id = 'traverse'; name = 'Traverse & Level'; repo = 'Asjad-Mehmood/Traiverse'; file = 'TraverseLevel-Setup.exe'; key = 'TraversePro'; exe = @('TraverseLevel.exe', 'TraversePro.exe'); opens = $true },
-  @{ id = 'slope'; name = 'Slope Calculator'; repo = 'Asjad-Mehmood/Slope-calculator-'; file = 'SlopeCalculator-Setup.exe'; key = 'SlopeCalculator'; exe = @('SlopeCalculator.exe'); opens = $false },
-  @{ id = 'folder-manager'; name = 'Project Folder Manager'; repo = 'Asjad-Mehmood/Project-manager'; file = 'ProjectFolderManager-Setup.exe'; key = 'ProjectFolderManager'; exe = @('ProjectFolderManager.exe'); opens = $false },
-  @{ id = 'auto-draft'; name = 'Auto Draft'; repo = 'Asjad-Mehmood/auto-draft-app'; file = 'AutoDraft-Setup.exe'; key = 'AutoDraft'; exe = @('AutoDraft.exe'); opens = $false }
+  @{ id = 'traverse'; name = 'Traverse & Level'; repo = 'Asjad-Mehmood/traiverse-realses-'; file = 'TraverseLevel-Setup.exe'; key = 'TraversePro'; exe = @('TraverseLevel.exe', 'TraversePro.exe'); opens = $true },
+  @{ id = 'slope'; name = 'Slope Calculator'; repo = 'Asjad-Mehmood/slope-calculator-releases'; file = 'SlopeCalculator-Setup.exe'; key = 'SlopeCalculator'; exe = @('SlopeCalculator.exe'); opens = $false },
+  @{ id = 'folder-manager'; name = 'Project Folder Manager'; repo = 'Asjad-Mehmood/project-manager-realses-'; file = 'ProjectFolderManager-Setup.exe'; key = 'ProjectFolderManager'; exe = @('ProjectFolderManager.exe'); opens = $false },
+  @{ id = 'auto-draft'; name = 'Auto Draft'; repo = 'Asjad-Mehmood/autodraft-realases-'; file = 'AutoDraft-Setup.exe'; key = 'AutoDraft'; exe = @('AutoDraft.exe'); opens = $false }
 )
 foreach ($p in $programs) {
   $rel = Invoke-RestMethod -Headers $api -Uri "https://api.github.com/repos/$($p.repo)/releases/latest"
@@ -211,7 +211,18 @@ StopTools
 Step '5. An update: Slope Calculator 1.0.2 to the latest'
 # 5. an update: an older Slope Calculator (its v1.0.2 installer), then the Toolkit brings it up to date
 $old = Join-Path $work 'SlopeCalculator-Setup-1.0.2.exe'
-Invoke-WebRequest -Uri 'https://github.com/Asjad-Mehmood/Slope-calculator-/releases/download/v1.0.2/SlopeCalculator-Setup.exe' -OutFile $old
+# Slope-calculator- is private: the old installer comes through the API with DEPS_TOKEN (which needs
+# read access to it), from the release's asset
+if (-not $env:DEPS_TOKEN) { throw 'DEPS_TOKEN is needed for the old Slope Calculator installer (Slope-calculator- is private)' }
+$gh = @{ Authorization = "Bearer $env:DEPS_TOKEN"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'survey-toolkit-check' }
+try {
+  $rel = Invoke-RestMethod -Headers $gh -Uri 'https://api.github.com/repos/Asjad-Mehmood/Slope-calculator-/releases/tags/v1.0.2'
+} catch {
+  throw "The old Slope Calculator release can't be read: give the DEPS_TOKEN token read access to Slope-calculator- ($($_.Exception.Message))"
+}
+$asset = $rel.assets | Where-Object { $_.name -eq 'SlopeCalculator-Setup.exe' } | Select-Object -First 1
+$gh.Accept = 'application/octet-stream'
+Invoke-WebRequest -Headers $gh -Uri $asset.url -OutFile $old
 $null = RunAndWait $old @('/S')
 $before = Detect 'before-update'
 Check ($before.tools.slope.version -eq '1.0.2') 'Slope Calculator 1.0.2 to start from'

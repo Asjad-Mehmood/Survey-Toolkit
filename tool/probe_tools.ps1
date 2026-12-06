@@ -18,9 +18,9 @@ $uninstallRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
 $programs = @(
   @{ id = 'excel-to-kml'; name = 'Excel to KML'; repo = 'Asjad-Mehmood/kml-convertor'
      installer = 'ExcelToKML-Setup.exe'; key = 'ExcelToKMLPro'; exe = 'ExcelToKML.exe' },
-  @{ id = 'traverse'; name = 'Traverse & Level'; repo = 'Asjad-Mehmood/Traiverse'
+  @{ id = 'traverse'; name = 'Traverse & Level'; repo = 'Asjad-Mehmood/traiverse-realses-'
      installer = 'TraverseLevel-Setup.exe'; key = 'TraversePro'; exe = 'TraverseLevel.exe' },
-  @{ id = 'slope'; name = 'Slope Calculator'; repo = 'Asjad-Mehmood/Slope-calculator-'
+  @{ id = 'slope'; name = 'Slope Calculator'; repo = 'Asjad-Mehmood/slope-calculator-releases'
      installer = 'SlopeCalculator-Setup.exe'; key = 'SlopeCalculator'; exe = 'SlopeCalculator.exe' }
 )
 $zips = @(
