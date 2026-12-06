@@ -29,8 +29,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "7c3a0940182afdb011d1970f865ab59173bac8f8"
-      resolved-ref: "7c3a0940182afdb011d1970f865ab59173bac8f8"
+      ref: "609c5389cf88785be4fea9172b61e0d7e08672ce"
+      resolved-ref: "609c5389cf88785be4fea9172b61e0d7e08672ce"
       url: "https://github.com/Asjad-Mehmood/auto-draft-app.git"
     source: git
     version: "1.0.0+1"
