@@ -37,6 +37,16 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Read the private Auto Drafting and Project Folder Manager code
+        shell: bash
+        env:
+          DEPS_TOKEN: ${{ secrets.DEPS_TOKEN || secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$DEPS_TOKEN" ]; then
+            echo "::error title=DEPS_TOKEN missing::Auto Drafting and Project Folder Manager are private repositories: add a DEPS_TOKEN secret (a token that can read them) under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${DEPS_TOKEN}@github.com/Asjad-Mehmood/".insteadOf "https://github.com/Asjad-Mehmood/"
 
       - name: Tests
         run: |
