@@ -177,6 +177,8 @@ class _GateState extends State<_Gate> {
       auto: _auto,
       // Excel to KML made ready in the background (not in tests)
       warmUp: widget.checkUpdates,
+      // the guided tour, the first time and after an update (not in tests)
+      autoTour: widget.checkUpdates,
     );
   }
 }

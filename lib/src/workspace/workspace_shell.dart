@@ -23,8 +23,10 @@ import '../support/help.dart';
 import '../toolkit/toolkit_model.dart';
 import '../ui/settings.dart';
 import '../ui/theme.dart';
+import '../ui/tour.dart';
 import '../ui/widgets.dart';
 import '../update/auto_update.dart';
+import 'app_tour.dart';
 import 'app_view.dart';
 import 'apps.dart';
 
@@ -46,7 +48,11 @@ class WorkspaceShell extends StatefulWidget {
     this.roadproPc,
     this.auto,
     this.warmUp = false,
+    this.autoTour = false,
   });
+
+  /// The guided tour starts by itself the first time and after an update (off in tests)
+  final bool autoTour;
   final Account account;
   final ToolkitModel model;
   final AppSettings settings;
@@ -113,6 +119,30 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final last = workspaceApps.indexWhere((a) => a.id == widget.model.store.read(_lastKey));
     if (last >= 0) _show(last + 1, remember: false);
     if (widget.warmUp) _warmTimer = Timer(_warmAfter, _warmUpApps);
+    if (widget.autoTour && tourDue(widget.model.store)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        // after anything that opens first (an update notice) has been answered
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) await _tour();
+      });
+    }
+  }
+
+  bool _touring = false;
+
+  /// The tour starts on Home, where its buttons are
+  Future<void> _tour() async {
+    if (_touring) return;
+    _touring = true;
+    final updated = tourAfterUpdate(widget.model.store);
+    tourSeen(widget.model.store);
+    if (_page != 0) _show(0);
+    await WidgetsBinding.instance.endOfFrame;
+    try {
+      if (mounted) await showTour(context, toolkitTour(updated: updated));
+    } finally {
+      _touring = false;
+    }
   }
 
   /// How long after the Toolkit opens Excel to KML starts loading behind Home
@@ -203,7 +233,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => _show(i),
         const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _show(_settingsPage),
         const SingleActivator(LogicalKeyboardKey.f1): () =>
-            showHelp(context, appInfo, shortcuts: () => showShortcuts(context)),
+            showHelp(context, appInfo, shortcuts: () => showShortcuts(context), tour: _tour),
       },
       child: Focus(
         autofocus: true,
@@ -242,6 +272,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                       // in an app on a wide window: keep it open, or let it shrink again
                       pinned: roomy && inApp ? _pinned : null,
                       onPin: _setPinned,
+                      onTour: _tour,
                     ),
                   ),
                 ),
@@ -265,7 +296,11 @@ class _Sidebar extends StatelessWidget {
     this.account,
     this.pinned,
     this.onPin,
+    this.onTour,
   });
+
+  /// Help → Take the tour
+  final VoidCallback? onTour;
   static const wideWidth = 248.0;
   static const narrowWidth = 64.0;
 
@@ -328,14 +363,17 @@ class _Sidebar extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
-                _NavItem(
-                  label: 'Home',
-                  name: 'Home',
-                  icon: Icons.home_outlined,
-                  on: page == 0,
-                  wide: wide,
-                  shortcut: 'Ctrl+1',
-                  onTap: () => onPick(0),
+                TourAnchor(
+                  id: 'nav-home',
+                  child: _NavItem(
+                    label: 'Home',
+                    name: 'Home',
+                    icon: Icons.home_outlined,
+                    on: page == 0,
+                    wide: wide,
+                    shortcut: 'Ctrl+1',
+                    onTap: () => onPick(0),
+                  ),
                 ),
                 if (wide)
                   Padding(
@@ -348,41 +386,53 @@ class _Sidebar extends StatelessWidget {
                 else
                   const SizedBox(height: 8),
                 for (var i = 0; i < workspaceApps.length; i++)
-                  _NavItem(
-                    label: workspaceApps[i].short,
-                    name: workspaceApps[i].name,
-                    icon: workspaceApps[i].icon,
-                    appId: workspaceApps[i].id,
-                    on: page == i + 1,
-                    wide: wide,
-                    shortcut: 'Ctrl+${i + 2}',
-                    onTap: () => onPick(i + 1),
+                  TourAnchor(
+                    id: 'nav-${workspaceApps[i].id}',
+                    child: _NavItem(
+                      label: workspaceApps[i].short,
+                      name: workspaceApps[i].name,
+                      icon: workspaceApps[i].icon,
+                      appId: workspaceApps[i].id,
+                      on: page == i + 1,
+                      wide: wide,
+                      shortcut: 'Ctrl+${i + 2}',
+                      onTap: () => onPick(i + 1),
+                    ),
                   ),
               ],
             ),
           ),
           Divider(height: 1, color: c.line),
           const SizedBox(height: 6),
-          _NavItem(
-            label: 'Help',
-            name: 'Help',
-            icon: Icons.help_outline_rounded,
-            on: false,
-            wide: wide,
-            shortcut: 'F1',
-            onTap: () => showHelp(context, appInfo, shortcuts: () => showShortcuts(context)),
+          TourAnchor(
+            id: 'nav-help',
+            child: _NavItem(
+              label: 'Help',
+              name: 'Help',
+              icon: Icons.help_outline_rounded,
+              on: false,
+              wide: wide,
+              shortcut: 'F1',
+              onTap: () => showHelp(context, appInfo, shortcuts: () => showShortcuts(context), tour: onTour),
+            ),
           ),
-          _NavItem(
-            label: 'Settings',
-            name: 'Settings',
-            icon: Icons.settings_outlined,
-            on: page == settingsPage,
-            wide: wide,
-            shortcut: 'Ctrl+,',
-            onTap: () => onPick(settingsPage),
+          TourAnchor(
+            id: 'nav-settings',
+            child: _NavItem(
+              label: 'Settings',
+              name: 'Settings',
+              icon: Icons.settings_outlined,
+              on: page == settingsPage,
+              wide: wide,
+              shortcut: 'Ctrl+,',
+              onTap: () => onPick(settingsPage),
+            ),
           ),
           if (account?.user case final user?)
-            _AccountTile(account: account!, name: user.display, email: user.email, wide: wide),
+            TourAnchor(
+              id: 'account',
+              child: _AccountTile(account: account!, name: user.display, email: user.email, wide: wide),
+            ),
           const SizedBox(height: 6),
         ],
       ),
