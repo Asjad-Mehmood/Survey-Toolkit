@@ -35,7 +35,7 @@ dependencies:
   auto_draft:
     git:
       url: https://github.com/Asjad-Mehmood/auto-draft-app.git
-      ref: 30e4a40263946303df0b1281c47774e66dcff79c
+      ref: 0e75621aa15cc04767e04378d924a21d98b24877
   crypto: ^3.0.8
   file_selector: ^1.1.0
   flutter:
