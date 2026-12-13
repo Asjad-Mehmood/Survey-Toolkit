@@ -152,10 +152,10 @@ class FakePc {
     registry[slopeKey] = {'DisplayVersion': version, 'InstallLocation': slopeFolder};
   }
 
-  ToolInstaller installer({Detector? detector}) => ToolInstaller(
+  ToolInstaller installer({Detector? detector, http.Client? client}) => ToolInstaller(
     places: places,
     detector: detector ?? this.detector,
-    client: MockClient((req) async {
+    client: client ?? MockClient((req) async {
       final b = served[req.url.toString()];
       return b == null ? http.Response('not found', 404) : http.Response.bytes(b, 200);
     }),
@@ -263,6 +263,24 @@ void main() {
       expect(r.ok, isFalse);
       expect(r.message, contains('incomplete'));
       expect(Directory(pc.places.roadproBundle).existsSync(), isFalse);
+    });
+
+    test('a connection dropped part-way leaves no .part file and says so in plain words', () async {
+      final zip = roadproZip('3.5');
+      Stream<List<int>> halfThenReset() async* {
+        yield zip.sublist(0, zip.length ~/ 2);
+        throw const SocketException('Connection reset by peer');
+      }
+
+      final dropping = MockClient.streaming(
+        (req, _) async => http.StreamedResponse(halfThenReset(), 200, contentLength: zip.length),
+      );
+      final r = await pc.installer(client: dropping).install(roadpro(zip));
+      expect(r.ok, isFalse);
+      expect(r.message, contains('Check the internet connection'));
+      expect(r.message, isNot(contains('SocketException')));
+      expect(Directory(pc.places.roadproBundle).existsSync(), isFalse);
+      expect(Directory(pc.places.downloads).listSync(), isEmpty, reason: 'no .part file left behind');
     });
 
     test('a zip without the expected files is refused', () async {
