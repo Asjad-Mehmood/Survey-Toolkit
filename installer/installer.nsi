@@ -33,7 +33,8 @@ ShowInstDetails show
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP} now"
 
-!insertmacro MUI_PAGE_DIRECTORY
+; no folder page: the program always goes in its own folder (InstallDir), which the
+; uninstaller can then remove whole without touching anything else
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -92,7 +93,19 @@ Section "Uninstall"
   Sleep 500
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"
-  RMDir /r "$INSTDIR"
+  ; the program's own folder goes whole; a folder picked by hand in an earlier version (such
+  ; as D:\Tools or Documents) loses only what the installer put there
+  StrCmp "$INSTDIR" "$LOCALAPPDATA\Survey Toolkit\Program" removeWhole
+    RMDir /r "$INSTDIR\data"
+    Delete "$INSTDIR\${EXE}"
+    Delete "$INSTDIR\*.dll"
+    Delete "$INSTDIR\icon.ico"
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR"
+    Goto removedProgram
+  removeWhole:
+    RMDir /r "$INSTDIR"
+  removedProgram:
   ; the web apps' browser data (their sign-in) and the downloads folder
   RMDir /r "$LOCALAPPDATA\Survey Toolkit\WebView"
   RMDir /r "$LOCALAPPDATA\Survey Toolkit\downloads"
