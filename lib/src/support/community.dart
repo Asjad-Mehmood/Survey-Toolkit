@@ -13,6 +13,10 @@ import 'help.dart';
 
 const _site = 'www.surveyxdigital.com';
 
+/// The SurveyX colours every program shares
+const _navy = Color(0xFF0B2A35);
+const _gold = Color(0xFFFFD100);
+
 /// The website's name for each program (lib/content/appCommunity.ts on the website)
 const _apps = {
   'slope': 'slope',
@@ -148,8 +152,6 @@ class _CommunityDialogState extends State<CommunityDialog> {
     widget.info.openUrl(url);
   }
 
-  String _num(int n) => n >= 1000 ? '${(n / 1000).toStringAsFixed(1)}k' : '$n';
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -163,10 +165,6 @@ class _CommunityDialogState extends State<CommunityDialog> {
           builder: (context, snap) {
             final f = snap.data;
             final loading = snap.connectionState != ConnectionState.done;
-            final stats = <String>[
-              if (f != null && f.members >= 100) '${_num(f.members)} surveyors',
-              if (f != null && f.questionCount >= 50) '${_num(f.questionCount)} questions',
-            ];
             return SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -174,15 +172,21 @@ class _CommunityDialogState extends State<CommunityDialog> {
                 children: [
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                    // the SurveyX navy with its gold, as in every program's title bar
                     decoration: const BoxDecoration(
-                      gradient: LinearGradient(colors: [Color(0xFF0B2A4A), Color(0xFF0B6BCB), Color(0xFF22C3A6)]),
+                      color: _navy,
+                      border: Border(bottom: BorderSide(color: _gold, width: 3)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'SURVEYX COMMUNITY',
-                          style: t.textTheme.labelSmall?.copyWith(color: Colors.white70, letterSpacing: 1.4),
+                          style: t.textTheme.labelSmall?.copyWith(
+                            color: _gold,
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -191,8 +195,8 @@ class _CommunityDialogState extends State<CommunityDialog> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          stats.isEmpty ? 'Ask, answer and share with working surveyors.' : stats.join('  ·  '),
-                          style: t.textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.9)),
+                          'Ask, answer and share with working surveyors.',
+                          style: t.textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.78)),
                         ),
                       ],
                     ),
@@ -237,7 +241,11 @@ class _CommunityDialogState extends State<CommunityDialog> {
                                         Text(
                                           '${q.solved ? '✓ Solved · ' : ''}${q.answers} ${q.answers == 1 ? 'answer' : 'answers'}',
                                           style: t.textTheme.bodySmall?.copyWith(
-                                            color: q.solved ? const Color(0xFF047857) : t.colorScheme.onSurfaceVariant,
+                                            color: q.solved
+                                                ? (t.brightness == Brightness.dark
+                                                      ? const Color(0xFF34D399)
+                                                      : const Color(0xFF047857))
+                                                : t.colorScheme.onSurfaceVariant,
                                           ),
                                         ),
                                       ],
@@ -260,7 +268,7 @@ class _CommunityDialogState extends State<CommunityDialog> {
                                 children: [
                                   const Padding(
                                     padding: EdgeInsets.only(top: 6, right: 10),
-                                    child: CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF22C3A6)),
+                                    child: CircleAvatar(radius: 3.5, backgroundColor: _gold),
                                   ),
                                   Expanded(
                                     child: Text(
@@ -281,6 +289,10 @@ class _CommunityDialogState extends State<CommunityDialog> {
                       children: [
                         FilledButton(
                           key: const ValueKey('community-join'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _gold,
+                            foregroundColor: const Color(0xFF171802),
+                          ),
                           onPressed: loading ? null : () => _open(f?.join ?? communityUrl(widget.info.program)),
                           child: Text(f == null ? 'Open the community' : 'Join free'),
                         ),
