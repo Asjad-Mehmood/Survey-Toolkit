@@ -152,13 +152,18 @@ class FakePc {
     registry[slopeKey] = {'DisplayVersion': version, 'InstallLocation': slopeFolder};
   }
 
+  /// Answers with what [served] holds for the address, else 404
+  MockClient servedClient() {
+    return MockClient((req) async {
+      final b = served[req.url.toString()];
+      return b == null ? http.Response('not found', 404) : http.Response.bytes(b, 200);
+    });
+  }
+
   ToolInstaller installer({Detector? detector, http.Client? client}) => ToolInstaller(
     places: places,
     detector: detector ?? this.detector,
-    client: client ?? MockClient((req) async {
-      final b = served[req.url.toString()];
-      return b == null ? http.Response('not found', 404) : http.Response.bytes(b, 200);
-    }),
+    client: client ?? servedClient(),
     run: (exe, args) async {
       runs.add([exe, ...args]);
       return onRun(exe, args);
