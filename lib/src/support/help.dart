@@ -2,6 +2,7 @@
 // licences, the same in every program from SurveyX Digital.
 import 'package:flutter/material.dart';
 
+import 'community.dart';
 import 'crash_log.dart';
 
 /// What the Help box says about the program
@@ -120,6 +121,15 @@ class HelpDialog extends StatelessWidget {
                 "What's new",
                 'The changes in each version',
                 () => go(() => info.openUrl(info.whatsNewUrl)),
+              ),
+              item(
+                Icons.groups_outlined,
+                'Community',
+                'Ask surveyors, and see answers from people who use ${info.name}',
+                () {
+                  nav.pop();
+                  showCommunity(nav.context, info);
+                },
               ),
               item(
                 Icons.menu_book_outlined,
