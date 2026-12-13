@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'help.dart';
 
@@ -27,9 +28,10 @@ const _apps = {
 };
 String communityAppId(String program) => _apps[program] ?? program;
 
-/// The community page for [program], marked with where the visit came from
+/// The website's join page for [program]: sign up or in, then the welcome steps (members go
+/// straight to the community), marked with where the visit came from
 String communityUrl(String program) =>
-    Uri.https(_site, '/surveying-community', {'from': 'app-${communityAppId(program)}'}).toString();
+    Uri.https(_site, '/surveying-community/join', {'from': 'app-${communityAppId(program)}'}).toString();
 
 class CommunityQuestion {
   const CommunityQuestion({required this.title, required this.url, required this.answers, required this.solved});
@@ -133,8 +135,11 @@ Future<void> showCommunity(BuildContext context, AppInfo info) => showDialog<voi
 );
 
 class CommunityDialog extends StatefulWidget {
-  const CommunityDialog({super.key, required this.info, this.feed});
+  const CommunityDialog({super.key, required this.info, this.feed, this.intro = false});
   final AppInfo info;
+
+  /// The one-time invitation after an update: "Join the community" and "Not now"
+  final bool intro;
 
   /// For tests: the feed to show instead of asking the website
   final Future<CommunityFeed?>? feed;
@@ -181,7 +186,7 @@ class _CommunityDialogState extends State<CommunityDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'SURVEYX COMMUNITY',
+                          widget.intro ? 'NEW IN ${widget.info.name.toUpperCase()}' : 'SURVEYX COMMUNITY',
                           style: t.textTheme.labelSmall?.copyWith(
                             color: _gold,
                             letterSpacing: 1.4,
@@ -190,7 +195,7 @@ class _CommunityDialogState extends State<CommunityDialog> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Surveyors helping surveyors',
+                          widget.intro ? 'Join the SurveyX community' : 'Surveyors helping surveyors',
                           style: t.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
@@ -294,9 +299,11 @@ class _CommunityDialogState extends State<CommunityDialog> {
                             foregroundColor: const Color(0xFF171802),
                           ),
                           onPressed: loading ? null : () => _open(f?.join ?? communityUrl(widget.info.program)),
-                          child: Text(f == null ? 'Open the community' : 'Join free'),
+                          child: Text(
+                            widget.intro ? 'Join the community' : (f == null ? 'Open the community' : 'Join free'),
+                          ),
                         ),
-                        if (f != null) ...[
+                        if (f != null && !widget.intro) ...[
                           const SizedBox(height: 8),
                           OutlinedButton(
                             onPressed: () => _open(f.browse),
@@ -305,7 +312,13 @@ class _CommunityDialogState extends State<CommunityDialog> {
                         ],
                         Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+                          child: TextButton(
+                            onPressed: () {
+                              if (widget.intro) _count('closed');
+                              Navigator.of(context).pop();
+                            },
+                            child: Text(widget.intro ? 'Not now' : 'Close'),
+                          ),
                         ),
                       ],
                     ),
@@ -356,5 +369,42 @@ class CommunityNudge {
         ),
       );
     });
+  }
+}
+
+/// Once per person and program, the first time the updated program opens: the community window
+/// inviting them to join. Twenty seconds in, never over another window or the tour, and never
+/// in tests (only the real program's binding starts it).
+class CommunityIntro {
+  static const _key = 'sx.community.intro';
+  static bool _started = false;
+
+  static void schedule(BuildContext context, AppInfo info, {Duration wait = const Duration(seconds: 20)}) {
+    if (_started || WidgetsBinding.instance is! WidgetsFlutterBinding) return;
+    _started = true;
+    unawaited(_run(context, info, wait));
+  }
+
+  static Future<void> _run(BuildContext context, AppInfo info, Duration wait) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_key) == true) return;
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(wait);
+        if (!context.mounted) return;
+        // another window (the tour, an update notice, a dialog) is open: wait for it
+        if (!(ModalRoute.of(context)?.isCurrent ?? true)) continue;
+        await prefs.setBool(_key, true);
+        _count('shown');
+        if (!context.mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => CommunityDialog(info: info, intro: true),
+        );
+        return;
+      }
+    } catch (_) {
+      // no settings store (or a test): no invitation
+    }
   }
 }
