@@ -224,11 +224,33 @@ class ToolInstaller {
     return null;
   }
 
-  /// Downloads to the Toolkit's downloads folder, checking size and SHA-256 as it goes
+  /// Downloads to the Toolkit's downloads folder, checking size and SHA-256 as it goes. A download
+  /// that fails part-way leaves no `.part` file behind, and a dropped connection or a timeout is
+  /// told in plain words, not as the raw error.
   Future<File> _download(FeedDownload dl, void Function(double?) onFraction) async {
     Directory(places.downloads).createSync(recursive: true);
     final name = p.basename(dl.file).replaceAll(RegExp(r'[^A-Za-z0-9_.()-]'), '_');
     final part = File(p.join(places.downloads, '$name.part'));
+    try {
+      return await _fetch(dl, name, part, onFraction);
+    } catch (e) {
+      try {
+        if (part.existsSync()) part.deleteSync();
+      } catch (_) {
+        // held for a moment by antivirus: the next download of this file overwrites it
+      }
+      if (e is TimeoutException || e is SocketException || e is HttpException || e is http.ClientException) {
+        log('  download failed: $e');
+        throw _Refused(
+          'The download stopped before it finished. Check the internet connection, then press the button '
+          'again. Nothing was installed.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<File> _fetch(FeedDownload dl, String name, File part, void Function(double?) onFraction) async {
     final res = await _client.send(http.Request('GET', Uri.parse(dl.url))).timeout(const Duration(seconds: 30));
     if (res.statusCode != 200) throw _Refused('The download answered ${res.statusCode}. Nothing was installed.');
     final total = dl.size ?? res.contentLength;
