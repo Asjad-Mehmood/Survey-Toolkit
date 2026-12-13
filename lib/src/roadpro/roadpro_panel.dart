@@ -230,7 +230,7 @@ class _RoadProPanelState extends State<RoadProPanel> {
             )
           else if (autocads.isEmpty)
             const Notice(
-              'AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2013 or newer '
+              'AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2014 or newer '
               '(not AutoCAD LT).',
               kind: NoticeKind.warning,
             )
