@@ -19,6 +19,7 @@ import '../roadpro/roadpro_pc.dart';
 import '../screens/settings_screen.dart';
 import '../screens/tools_screen.dart';
 import '../support/app_info.dart';
+import '../support/community.dart';
 import '../support/help.dart';
 import '../toolkit/toolkit_model.dart';
 import '../ui/settings.dart';
@@ -119,6 +120,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final last = workspaceApps.indexWhere((a) => a.id == widget.model.store.read(_lastKey));
     if (last >= 0) _show(last + 1, remember: false);
     if (widget.warmUp) _warmTimer = Timer(_warmAfter, _warmUpApps);
+    // once, the first time the updated program opens: the invitation to the community
+    if (widget.autoTour) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) CommunityIntro.schedule(context, appInfo);
+      });
+    }
     if (widget.autoTour && tourDue(widget.model.store)) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         // after anything that opens first (an update notice) has been answered
