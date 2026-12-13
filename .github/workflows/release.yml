@@ -69,6 +69,10 @@ jobs:
           & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$env:VERSION" installer.nsi
           if (-not (Test-Path SurveyToolkit-Setup.exe)) { throw "The installer was not made" }
 
+      - name: Preserve legacy custom-folder files before publishing
+        shell: pwsh
+        run: pwsh tool/legacy_installer_check.ps1 installer/SurveyToolkit-Setup.exe
+
       - name: Write latest.json
         shell: pwsh
         working-directory: installer

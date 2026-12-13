@@ -15,12 +15,12 @@ Unicode true
 !endif
 !define APP "Survey Toolkit"
 !define EXE "SurveyToolkit.exe"
+!define PROGRAM_DIR "$LOCALAPPDATA\Survey Toolkit\Program"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SurveyToolkit"
 
 Name "${APP}"
 OutFile "SurveyToolkit-Setup.exe"
-InstallDir "$LOCALAPPDATA\Survey Toolkit\Program"
-InstallDirRegKey HKCU "Software\SurveyToolkit" "InstallDir"
+InstallDir "${PROGRAM_DIR}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails show
@@ -33,8 +33,7 @@ ShowInstDetails show
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP} now"
 
-; no folder page: the program always goes in its own folder (InstallDir), which the
-; uninstaller can then remove whole without touching anything else
+; no folder page: never install into a shared folder chosen by an older version
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -49,6 +48,18 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 SurveyX Digital"
 
+Function .onInit
+  ; Legacy registry values and /D can point to user-owned folders. Leave them intact.
+  StrCpy $INSTDIR "${PROGRAM_DIR}"
+FunctionEnd
+
+Function un.onInit
+  ; A moved copy of the uninstaller must not change any files or registration.
+  StrCmp $INSTDIR "${PROGRAM_DIR}" safe
+    Abort
+  safe:
+FunctionEnd
+
 Section "Install"
   ; Windows will not overwrite a running program, so close it first
   nsExec::Exec 'taskkill /F /IM "${EXE}"'
@@ -59,6 +70,11 @@ Section "Install"
   RMDir /r "$INSTDIR\data"
   File /r "${SOURCE}\*.*"
   File "icon.ico"
+
+  ; Keep the user's opt-in, but point it at the new copy if this was a legacy upgrade.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SurveyToolkit"
+  StrCmp $0 "" +2 0
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SurveyToolkit" '"$INSTDIR\${EXE}" --tray'
 
   WriteRegStr HKCU "Software\SurveyToolkit" "InstallDir" "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -93,19 +109,9 @@ Section "Uninstall"
   Sleep 500
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"
-  ; the program's own folder goes whole; a folder picked by hand in an earlier version (such
-  ; as D:\Tools or Documents) loses only what the installer put there
-  StrCmp "$INSTDIR" "$LOCALAPPDATA\Survey Toolkit\Program" removeWhole
-    RMDir /r "$INSTDIR\data"
-    Delete "$INSTDIR\${EXE}"
-    Delete "$INSTDIR\*.dll"
-    Delete "$INSTDIR\icon.ico"
-    Delete "$INSTDIR\Uninstall.exe"
-    RMDir "$INSTDIR"
-    Goto removedProgram
-  removeWhole:
-    RMDir /r "$INSTDIR"
-  removedProgram:
+  ; un.onInit restricts this to the Toolkit's dedicated Program folder.
+  SetOutPath "$TEMP"
+  RMDir /r "$INSTDIR"
   ; the web apps' browser data (their sign-in) and the downloads folder
   RMDir /r "$LOCALAPPDATA\Survey Toolkit\WebView"
   RMDir /r "$LOCALAPPDATA\Survey Toolkit\downloads"

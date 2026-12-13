@@ -78,6 +78,18 @@ jobs:
             Copy-Item "C:\Windows\System32\$dll" build\windows\x64\runner\Release\
           }
 
+      - name: Build the installer
+        shell: pwsh
+        working-directory: installer
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=0.0.0 installer.nsi
+          if (-not (Test-Path SurveyToolkit-Setup.exe)) { throw "The installer was not made" }
+
+      - name: Preserve legacy custom-folder files
+        shell: pwsh
+        run: pwsh tool/legacy_installer_check.ps1 installer/SurveyToolkit-Setup.exe
+
       # the mouse wheel in the real window: a page laid out like the Flutter web apps, and Slope
       # Calculator's web app; the results are on the run's summary page
       - name: Scrolling in the real Toolkit window
@@ -92,14 +104,6 @@ jobs:
           path: shots-scroll/
           if-no-files-found: ignore
           retention-days: 14
-
-      - name: Build the installer
-        shell: pwsh
-        working-directory: installer
-        run: |
-          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
-          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=0.0.0 installer.nsi
-          if (-not (Test-Path SurveyToolkit-Setup.exe)) { throw "The installer was not made" }
 
       - name: Install, find the real tools, open, uninstall
         shell: pwsh
