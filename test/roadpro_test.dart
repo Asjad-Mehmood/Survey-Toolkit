@@ -57,6 +57,13 @@ void main() {
       expect(list.map((a) => a.supported), [true, true, true, false]);
     });
 
+    test('AutoCAD 2013 (R19.0) is too old for RoadPro; 2014 (R19.1) is the first that loads it', () {
+      const old = AutocadProduct(name: 'AutoCAD 2013', release: 'R19.0', folder: r'C:\ACAD2013', year: 2013);
+      const first = AutocadProduct(name: 'AutoCAD 2014', release: 'R19.1', folder: r'C:\ACAD2014', year: 2014);
+      expect(old.supported, isFalse);
+      expect(first.supported, isTrue);
+    });
+
     test('no AutoCAD: an empty list', () {
       expect(autocadProducts(parseRegSearch(''), const {}), isEmpty);
     });

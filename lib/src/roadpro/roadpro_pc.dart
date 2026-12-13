@@ -26,12 +26,13 @@ class AutocadProduct {
 
   String get exe => p.windows.join(folder, 'acad.exe');
 
-  /// RoadPro needs AutoCAD 2013 (R19.0) or newer
+  /// RoadPro needs AutoCAD 2014 (R19.1) or newer: its bundle asks for SeriesMin R19.1
+  /// (installer.dart), so AutoCAD 2013 (R19.0) never loads it
   bool get supported {
     final m = RegExp(r'^R(\d+)\.(\d+)$').firstMatch(release);
     if (m == null) return false;
     final major = int.parse(m.group(1)!), minor = int.parse(m.group(2)!);
-    return major > 19 || (major == 19 && minor >= 0);
+    return major > 19 || (major == 19 && minor >= 1);
   }
 }
 
