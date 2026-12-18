@@ -134,7 +134,7 @@ public sealed partial class MainWindow
         StatusText.TextWrapping = TextWrapping.NoWrap;
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         footer.Children.Add(StatusText);
-        var version = Secondary("C# · WinUI 3");
+        var version = Secondary(PreviewBuild.Version + " · WinUI 3");
         version.FontSize = 12;
         Grid.SetColumn(version, 1);
         footer.Children.Add(version);

@@ -1,6 +1,6 @@
 # SurveyX Toolkit native workspace preview
 
-Phase 04 of the [migration plan](../docs/winui-migration/MASTER_PLAN.md). This is a real WinUI 3/C# source project and isolated native workspace, **not the production Toolkit or a feature-complete release**.
+Phase 08 implementation of the [migration plan](../docs/winui-migration/MASTER_PLAN.md). This is a real WinUI 3/C# source project and isolated native workspace, **not the production Toolkit or a feature-complete release**.
 
 ## Build prerequisites
 
@@ -20,8 +20,10 @@ The isolated fresh output lives in artifacts/`<run>`. Both publishing strategies
 
 Extract the appropriate ZIP to a new arbitrary **test-only** folder and start SurveyX.Toolkit.NativePreview.exe as a standard user. For the optional installer, use only a disposable test account and the separate preview path. It is unsigned and intended for development, not public distribution. Do not disable Windows security or change organizational policy to run it.
 
-The app includes adaptive navigation/tabs, global search, a synthetic workspace, tool catalog, a background calculation demo, appearance settings and diagnostics. It loads no live embedded web content, accesses no legacy preferences, never requests an account, and manages no survey tool installations. Help links open the official docs only on user action. Theme and compact-navigation settings persist only under the distinct preview root. Its file picker only displays a name; the optional lazy WebView2 probe renders static offline HTML using a separate profile; its tray probe requests a balloon and removes its opt-in icon on normal exit. These behaviors require interactive Windows testing. A CI-only launch probe can observe a process and window; it does not certify UI usability, DPI or performance.
+The app includes adaptive navigation/tabs, global search, native calculation jobs, an explicit account pane, isolated SQLite storage and recovery, read-only Windows tool inventory, public companion release checks and verified-byte package staging. No downloaded installer or plugin is executed. First-run update mode remains manual; users may enable daily release checks and update notices while the preview is running. Startup registration is opt-in and limited to the isolated per-user installation. A second launch signals the existing workspace instead of creating a second instance. The preview remains unsigned, uses a separate preview channel and does not automatically update itself. Embedded production app navigation, complete interactive Windows acceptance and signed installer/update/rollback remain future work. The optional WebView2 diagnostics probe is still offline.
 
+- [Phase 8 Windows integration](../docs/winui-migration/PHASE_08_WINDOWS_INTEGRATION.md)
+- [Phase 7 package manager](../docs/winui-migration/PHASE_07_PACKAGE_MANAGER.md)
 - [Phase 4 native workspace](../docs/winui-migration/PHASE_04_WORKSPACE.md)
 - [Compatibility decisions and acceptance checklist](../docs/winui-migration/PHASE_02_COMPATIBILITY.md)
 - [Manual Windows acceptance instructions](../docs/winui-migration/PHASE_02_WINDOWS_SMOKE.md)

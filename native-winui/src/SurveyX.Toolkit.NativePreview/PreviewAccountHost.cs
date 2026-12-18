@@ -14,7 +14,7 @@ internal sealed class PreviewAccountHost : IDisposable
     {
         if (PreviewBootDiagnostics.Enabled) return false;
         if (Controller is not null) return true;
-        _transport = WebsiteTransport.CreateProduction("0.5.0-preview");
+        _transport = WebsiteTransport.CreateProduction(PreviewBuild.Version);
         Controller = new AccountSessionController(new WebsiteAccountGateway(_transport),
             TimeProvider.System, new WindowsSessionVault());
         return true;

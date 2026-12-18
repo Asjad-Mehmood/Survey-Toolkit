@@ -71,7 +71,7 @@ public sealed partial class MainWindow : Window
             PreviewBootDiagnostics.Mark("CI.ToolInventoryPane:constructed-offline");
         }
         _ = RefreshCatalogAsync();
-        if (!PreviewBootDiagnostics.Enabled) _ = InitializeLocalDataAsync();
+        if (!PreviewBootDiagnostics.Enabled) { InitializeWindowsIntegration(); _ = InitializeLocalDataAsync(); }
     }
 
     private void OpenRoute(string id)
@@ -100,7 +100,7 @@ public sealed partial class MainWindow : Window
                 WorkspaceTabs.TabItems.Remove(old);
                 _tabs.Remove(id);
                 if (id == WorkspaceRoutes.Jobs) DetachJobControls();
-                if (id == WorkspaceRoutes.Settings) DetachLocalControls();
+                if (id == WorkspaceRoutes.Settings) { DetachLocalControls(); DetachWindowsControls(); }
             }
             foreach (var id in open)
             {
@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closed) return;
         _closed = true;
+        StopWindowsIntegration();
         _lifetime.Cancel();
         foreach (var item in _tabs.Values)
             if (item.Content is IDisposable disposable) disposable.Dispose();

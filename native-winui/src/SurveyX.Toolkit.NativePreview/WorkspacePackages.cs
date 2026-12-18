@@ -125,7 +125,7 @@ public sealed partial class MainWindow
             var result = await Task.Run(async () =>
             {
                 if (cached) return _releaseCache.Read();
-                using var transport = WebsiteTransport.CreateProduction("0.7.0-preview");
+                using var transport = WebsiteTransport.CreateProduction(PreviewBuild.Version);
                 return await _releaseCache.RefreshAsync(transport, _lifetime.Token);
             }, _lifetime.Token);
             if (_closed) return;
@@ -143,7 +143,11 @@ public sealed partial class MainWindow
         finally
         {
             _releaseBusy = false;
-            if (!_closed) RefreshPackageLabels();
+            if (!_closed)
+            {
+                if (!cached) RecordReleaseCheck(_releaseSnapshot is { } checkedSnapshot && PackageReleasePolicy.IsFresh(checkedSnapshot, DateTimeOffset.UtcNow));
+                RefreshPackageLabels();
+            }
         }
     }
 

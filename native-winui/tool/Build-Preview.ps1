@@ -16,6 +16,9 @@ $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid(
 $output = Join-Path $root "artifacts/$runId"
 New-Item -ItemType Directory -Path $output | Out-Null
 $projectName = 'SurveyX.Toolkit.NativePreview.csproj'
+[xml] $projectMetadata = Get-Content -LiteralPath (Join-Path $src $projectName) -Raw
+$previewVersion = [string] $projectMetadata.Project.PropertyGroup.Version
+if ($previewVersion -notmatch '^\d+\.\d+\.\d+-preview$') { throw 'Internal preview version required.' }
 $variants = if ($Mode -eq 'Both') { @('self-contained','framework-dependent') }
     elseif ($Mode -eq 'SelfContained') { @('self-contained') } else { @('framework-dependent') }
 $results = @()
@@ -114,7 +117,7 @@ try {
     }
     $manifest = [ordered]@{
         purpose='UNSIGNED INTERNAL COMPATIBILITY PREVIEW ONLY';
-        sdk=$sdkVersion.Trim(); architecture='win-x64'; results=$results
+        sdk=$sdkVersion.Trim(); version=$previewVersion; channel='internal-native-preview'; architecture='win-x64'; results=$results
     }
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $output 'preview-build.json') -Encoding utf8
     $results | ForEach-Object { '{0}  {1}' -f $_.sha256,$_.file } |

@@ -24,12 +24,12 @@ OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\SurveyX Digital\Toolkit Native Preview\Program"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "0.2.0.0"
+VIProductVersion "0.8.0.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "CompanyName" "SurveyX Digital"
 VIAddVersionKey "FileDescription" "Internal unsigned compatibility preview"
-VIAddVersionKey "FileVersion" "0.2.0.0"
-VIAddVersionKey "ProductVersion" "0.2.0.0"
+VIAddVersionKey "FileVersion" "0.8.0.0"
+VIAddVersionKey "ProductVersion" "0.8.0.0"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -108,7 +108,7 @@ Section "Install preview"
     CreateDirectory "$SMPROGRAMS\SurveyX Toolkit Native Preview"
     CreateShortcut "$SMPROGRAMS\SurveyX Toolkit Native Preview\Native Preview.lnk" "$INSTDIR\${EXE}"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "${APP}"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.2.0-preview"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.8.0-preview"
     WriteRegStr HKCU "${REGKEY}" "Publisher" "SurveyX Digital"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\UninstallPreview.exe"'
@@ -132,6 +132,10 @@ Section "Uninstall"
     !include "${UNINSTALL_LIST}"
     Delete "$SMPROGRAMS\SurveyX Toolkit Native Preview\Native Preview.lnk"
     RMDir "$SMPROGRAMS\SurveyX Toolkit Native Preview"
+    ; Remove only the exact preview-owned startup command. Preserve any foreign value.
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SurveyXToolkitNativePreview"
+    StrCmp $0 '"$INSTDIR\${EXE}"' 0 +2
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SurveyXToolkitNativePreview"
     DeleteRegKey HKCU "${REGKEY}"
     Delete "$INSTDIR\UninstallPreview.exe"
     ; Nonrecursive: preserve unknown files and the separate preview Data folder.

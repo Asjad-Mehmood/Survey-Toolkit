@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         RefreshLocalControls();
         return Page(Section(Heading("Settings"), Secondary("Local preferences and recovery for this separate native preview.")),
             Card(Section(Text("Appearance", 18, true), _localTheme, _localCompact)),
+            WindowsIntegrationCard(),
             Card(Section(Text("Local storage", 18, true), _localStatus,
                 Secondary("Separate SQLite database. Backups contain preferences and job metadata, not account secrets. Keep them private; they are not encrypted."),
                 _backup)),

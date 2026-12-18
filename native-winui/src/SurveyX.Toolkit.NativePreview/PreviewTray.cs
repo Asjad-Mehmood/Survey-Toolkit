@@ -2,17 +2,18 @@ using System.Runtime.InteropServices;
 
 namespace SurveyX.Toolkit.NativePreview;
 
-/// <summary>Opt-in Shell_NotifyIcon compatibility probe only. No startup or background service.</summary>
+/// <summary>Opt-in notification area icon; separate IDs isolate diagnostics and update notices.</summary>
 internal sealed class PreviewTray : IDisposable
 {
     private const uint Add = 0, Modify = 1, Delete = 2;
     private const uint Icon = 0x2, Tip = 0x4, Info = 0x10;
     private const uint InformationIcon = 1;
-    private const uint Id = 1;
+    private readonly uint _id;
+    public PreviewTray(uint id = 1) => _id = id;
     private nint _window;
     private bool _added;
 
-    public bool Show(nint window)
+    public bool Show(nint window, string message = "The Windows notification area compatibility test is active.")
     {
         if (_added && !Remove()) return false;
         _window = window;
@@ -23,10 +24,9 @@ internal sealed class PreviewTray : IDisposable
         _added = true;
         data.uFlags = Info;
         data.szInfoTitle = "SurveyX Native Preview";
-        data.szInfo = "The Windows notification area compatibility test is active.";
+        data.szInfo = message.Length > 255 ? message[..255] : message;
         data.dwInfoFlags = InformationIcon;
-        _ = Shell_NotifyIconW(Modify, ref data); // notification may be suppressed by Windows policy
-        return true;
+        return Shell_NotifyIconW(Modify, ref data); // Windows may still suppress display by policy.
     }
 
     public bool Remove()
@@ -41,7 +41,7 @@ internal sealed class PreviewTray : IDisposable
     private NotifyIconData NewData() => new()
     {
         cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
-        hWnd = _window, uID = Id, szTip = "SurveyX Toolkit Native Preview",
+        hWnd = _window, uID = _id, szTip = "SurveyX Toolkit Native Preview",
         szInfo = "", szInfoTitle = ""
     };
 
