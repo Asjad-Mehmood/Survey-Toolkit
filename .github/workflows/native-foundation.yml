@@ -33,3 +33,12 @@ jobs:
           dotnet build SurveyX.Toolkit.Foundation.slnx --configuration Release --no-restore
       - name: Run foundation tests
         run: dotnet run --project tests/SurveyX.Toolkit.Tests.Foundation --configuration Release --no-build
+      - name: Collect dependency-lock evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundation-package-locks
+          path: |
+            native-core/src/**/packages.lock.json
+            native-core/tests/**/packages.lock.json
+          if-no-files-found: error
+          retention-days: 7

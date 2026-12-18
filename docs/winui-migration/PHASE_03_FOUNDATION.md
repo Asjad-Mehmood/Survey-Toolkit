@@ -1,6 +1,6 @@
 # Phase 03 — Modular architecture bootstrap
 
-**Status:** Initial implementation on winui-next; platform-neutral CI build and tests passed. This isolated foundation can be compiled/tested independently while Windows compatibility validation is open. No native shell integration, release or Flutter modification.
+**Status:** Foundation implementation extended on winui-next; previous platform-neutral CI build and 15 baseline tests passed. Extended suite awaiting CI. This isolated foundation can be compiled/tested independently while Windows compatibility validation is open. No native shell integration, release or Flutter modification.
 
 ## Deliverables
 
@@ -19,12 +19,25 @@
 - xUnit: 15 total, 0 failed, 0 errors, 0 skipped, 0 not run.
 - These tests validate the isolated foundation only. They do not establish real Windows runtime behavior, comprehensive legacy parity or engineering accuracy.
 
+## Service and compatibility increment
+
+This increment is based on the Phase 01 pinned Flutter commit fb707bb2e7c95da1d44dcfb4f6c2c50cb67750c8, specifically account/api.dart, account/account.dart, cli.dart, toolkit/feed.dart, toolkit/detect.dart, toolkit/toolkit_model.dart and site_hosts.dart.
+
+- Dependency injection: explicit preview-only composition project registers validated services, in-memory state, mock readiness/account, clock, redacted diagnostics and a bounded scheduler. CommunityToolkit.Mvvm provides ObservableObject and a cancellable AsyncRelayCommand. No HTTP client or production account registration in this composition.
+- Job runner: two concurrent workers, eight outstanding admission slots by default. CPU work dispatched off calling thread, queued and active cooperative cancellation, typed completion/failure/backpressure and constrained stage/percentage progress. No persistent jobs or installer execution.
+- HTTP wire contract: closed operation mapping for 14 legacy routes; app/version/platform headers and JSON body validation; actual request exercised by a synthetic HttpMessageHandler. Device telemetry is explicitly disabled. Responses classify auth/permission/service failure, email challenge, account identity, browser poll, handoff, app code and feed schema. Enforce HTTPS origin/port, approved workspace and sign-in tool IDs; reject duplicate JSON keys, malformed or oversized payloads. Feed is display-only and cannot authorize downloads. Sensitive response models do not print their fields by default. No live HTTP requests, retries, credential store or production changes.
+- CLI wire contract: parse detect/install/uninstall/auto-update/startup/app-code and format legacy package/startup/app-code exit codes/JSON. Conflicting commands and unknown tool IDs are rejected intentionally; no dispatch, file writes, registry or process operations. These are contract fixtures, not a new CLI executable.
+- Synthetic JSON fixtures are source-derived, not private user data. Added adversarial and integration tests for requests/responses, queue admission and cancellation, and DI. Dependency locks are uploaded by the branch-only CI for review.
+- Limitations: full install/download detection and auto-update response fixtures, staging HTTP compatibility, real Windows adapters and clean-VM launch are future gates. Do not infer complete legacy parity.
+
 ## Remaining work
 
 - [x] Verify build/tests on CI.
 - [ ] Review and commit transitive dependency lockfiles.
-- [ ] Port actual legacy CLI and HTTP contract fixtures based on pinned Flutter sources (Phase 01 inventory); mock HTTP response validation and versioning, richer service contracts.
-- [ ] Complete error model, job scheduling/progress, actual DI composition and CommunityToolkit.Mvvm command adapter; add bounded working-set tests.
+- [x] Initial legacy CLI and HTTP contract fixtures based on pinned Flutter sources; mock request/response validation and versioning.
+- [ ] Full detect/auto-update response parity, detailed signed package validation and actual HTTP transport in Phases 05–08.
+- [x] Bootstrap typed protocol/job errors, bounded scheduling/progress, DI composition and CommunityToolkit.Mvvm command adapter.
+- [ ] Add workload/memory benchmarking and durable job state in later phases.
 - [ ] Integrate with the native shell only after Phase 02 compatibility gate; launch with mock readiness/services and verify responsiveness, cancellation and navigation.
 - [ ] Durable configuration and safe local structured log storage/rotation later; no preview access to real user data.
 - [ ] Complete full architecture boundary and fixture parity test matrix before marking Phase 03 complete.

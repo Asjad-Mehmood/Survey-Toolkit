@@ -14,6 +14,6 @@ dotnet run --project tests/SurveyX.Toolkit.Tests.Foundation -c Release --no-buil
 
 The xUnit v3 test project is executable. Tests cover units, numerical overflow, CRS mismatch, cancellation, architecture, six legacy IDs, mocked catalog, safe diagnostics and settings isolation.
 
-Engine.Core and Contracts are dependency-free BCL projects. Application references contracts and core; Presentation references application/contracts; Infrastructure implements inward interfaces. The preview adapters deliberately return unknown status and never invoke the production account/API, files, registry or processes.
+Engine.Core and Contracts are dependency-free BCL projects. The Composition project wires preview mock services using Microsoft DI; Presentation uses CommunityToolkit.Mvvm. Application provides bounded CPU job scheduling and the legacy CLI parser. Infrastructure provides the validated legacy website wire contract; fixtures run locally without live endpoints. Application references contracts and core; Presentation references application/contracts; Infrastructure implements inward interfaces. The preview adapters deliberately return unknown status and never invoke the production account/API, files, registry or processes.
 
 This is a foundation, not a certified surveying engine. Projected CRS codes are caller assertions; there is no CRS validation, conversion, geodesic calculation, adjustment or real project persistence yet. See [Phase 03](../docs/winui-migration/PHASE_03_FOUNDATION.md).

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="[8.4.0]" />
     <ProjectReference Include="../SurveyX.Toolkit.Application/SurveyX.Toolkit.Application.csproj" />
     <ProjectReference Include="../SurveyX.Toolkit.Contracts/SurveyX.Toolkit.Contracts.csproj" />
   </ItemGroup>

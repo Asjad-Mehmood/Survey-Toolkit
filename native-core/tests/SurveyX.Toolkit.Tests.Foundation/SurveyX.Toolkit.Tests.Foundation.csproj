@@ -2,11 +2,14 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <EnableDefaultNoneItems>true</EnableDefaultNoneItems>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="[3.2.2]" />
+    <None Update="fixtures/legacy-website.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/SurveyX.Toolkit.Presentation/SurveyX.Toolkit.Presentation.csproj" />
     <ProjectReference Include="../../src/SurveyX.Toolkit.Infrastructure/SurveyX.Toolkit.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/SurveyX.Toolkit.Composition/SurveyX.Toolkit.Composition.csproj" />
     <ProjectReference Include="../../src/SurveyX.Engine.Core/SurveyX.Engine.Core.csproj" />
   </ItemGroup>
 </Project>

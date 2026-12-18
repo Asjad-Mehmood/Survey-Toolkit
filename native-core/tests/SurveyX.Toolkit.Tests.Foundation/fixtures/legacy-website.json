@@ -1,0 +1,17 @@
+{
+  "login": {"user":{"id":"synthetic-user-01","email":"TEST@example.invalid","name":"Test Surveyor"},"token":"synthetic-token-not-real"},
+  "verify": {"error":"Please verify your email","verifyRequired":true,"challenge":"synthetic-challenge","sentTo":"test@example.invalid"},
+  "deviceStart": {"code":"TEST123","poll":"synthetic-poll","url":"/link"},
+  "expired": {"state":"expired"},
+  "pending": {"state":"pending","user":null},
+  "beta": {"tester":true},
+  "feed": {
+    "schema":1,
+    "generated":"2026-12-18T00:00:00Z",
+    "tools":[
+      {"id":"excel-to-kml","name":"Excel to KML","platform":"Windows","page":"https://www.surveyxdigital.com/download","version":"4.4.3","install":{"kind":"installer","registryKey":"ExcelToKMLPro","exe":["ExcelToKML.exe"],"quietArgs":["/S","/NOLAUNCH"]}},
+      {"id":"roadpro","name":"RoadPro","platform":"AutoCAD plugin","page":"https://www.surveyxdigital.com/roadpro","version":"3.4","install":{"kind":"autocad-bundle","files":["RoadPro.lsp","RP_PAVER.pat","README.txt"],"main":"RoadPro.lsp"}},
+      {"id":"folder-manager","name":"Project Folder Manager","platform":"Windows","page":"https://www.surveyxdigital.com/project-folder-manager","version":null,"install":{"kind":"zip","main":"Project_Folder_Manager.exe","keep":["Project_Folder_Manager_config.txt"]}}
+    ]
+  }
+}

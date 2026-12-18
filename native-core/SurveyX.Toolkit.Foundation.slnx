@@ -5,6 +5,7 @@
     <Project Path="src/SurveyX.Toolkit.Application/SurveyX.Toolkit.Application.csproj" />
     <Project Path="src/SurveyX.Toolkit.Presentation/SurveyX.Toolkit.Presentation.csproj" />
     <Project Path="src/SurveyX.Toolkit.Infrastructure/SurveyX.Toolkit.Infrastructure.csproj" />
+    <Project Path="src/SurveyX.Toolkit.Composition/SurveyX.Toolkit.Composition.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SurveyX.Toolkit.Tests.Foundation/SurveyX.Toolkit.Tests.Foundation.csproj" />

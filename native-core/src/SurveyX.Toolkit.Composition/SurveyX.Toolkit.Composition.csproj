@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.0]" />
+    <ProjectReference Include="../SurveyX.Toolkit.Presentation/SurveyX.Toolkit.Presentation.csproj" />
+    <ProjectReference Include="../SurveyX.Toolkit.Infrastructure/SurveyX.Toolkit.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
