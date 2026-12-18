@@ -63,24 +63,6 @@ internal sealed class ToolkitTheme
         _ => Hex(0x475569),
     };
 
-    /// <summary>The lighter shade of each tool's colour (toolColours' second value), for the gradient icons.</summary>
-    public static Color ToolLight(string id) => id switch
-    {
-        "excel-to-kml" => Hex(0x4ADE80),
-        "roadpro" => Hex(0xFB923C),
-        "traverse" => Hex(0x818CF8),
-        "folder-manager" => Hex(0xFBBF24),
-        "slope" => Hex(0x22D3EE),
-        "auto-draft" => Hex(0xA78BFA),
-        "toolkit" => Hex(0x60A5FA),
-        _ => Hex(0x94A3B8),
-    };
-
-    /// <summary>Home's banner: the logo's navy, deeper in dark mode, and its gold.</summary>
-    public Color BannerStart => Dark ? Hex(0x0E1730) : Hex(0x0B1A3A);
-    public Color BannerEnd => Dark ? Hex(0x16305E) : Hex(0x1D3F8F);
-    public static readonly Color Gold = Hex(0xFFD100);
-
     // ------------------------------------------------------------------ fonts
 
     private static FontFamily File(string file, string family) => new($"ms-appx:///Assets/Fonts/{file}#{family}");

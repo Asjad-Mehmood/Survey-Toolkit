@@ -1,17 +1,47 @@
+using System.Numerics;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
 using SurveyX.Toolkit.Tools;
 using Windows.UI;
 using static SurveyX.Toolkit.NativePreview.Toolkit.ToolkitTheme;
 
 namespace SurveyX.Toolkit.NativePreview.Toolkit;
 
-/// <summary>The Updates page (what is waiting, how each tool is updated, what the Toolkit did), a page for each tool
-/// with everything about it, and Ctrl+K: type to go anywhere or do anything.</summary>
+/// <summary>Small refreshes in the Toolkit's own look (the same icons, colours and layout): pages slide in, cards lift
+/// a little under the pointer, each tool has a Details page (from its ⋯ menu), Ctrl+K jumps anywhere, and a small card
+/// shows an install's progress on every page.</summary>
 internal sealed partial class ToolkitWindow
 {
+    private string _animatedRoute = "";
+
+    /// <summary>Pages slide in when you go to them (not when the same page redraws).</summary>
+    private void Entrance(Panel page)
+    {
+        if (_animatedRoute == _route) return;
+        _animatedRoute = _route;
+        page.ChildrenTransitions = [new EntranceThemeTransition { FromVerticalOffset = 18, IsStaggeringEnabled = true }];
+    }
+
+    /// <summary>A card rises a little under the pointer.</summary>
+    private static void Lift(UIElement e)
+    {
+        e.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(140) };
+        e.PointerEntered += (_, _) => e.Translation = new Vector3(0, -2, 16);
+        e.PointerExited += (_, _) => e.Translation = new Vector3(0, 0, 6);
+    }
+
+    /// <summary>"today", "yesterday", "3 days ago", or the date.</summary>
+    internal static string Since(DateTimeOffset? at)
+    {
+        if (at is null) return "";
+        var days = (DateTimeOffset.Now.Date - at.Value.ToLocalTime().Date).Days;
+        return days <= 0 ? "today" : days == 1 ? "yesterday" : days < 7 ? $"{days} days ago" : days < 28 ? $"{days / 7} {(days < 14 ? "week" : "weeks")} ago"
+            : at.Value.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private FrameworkElement Headed(string title, string? glyph, UIElement content, IEnumerable<UIElement>? actions = null, double maxWidth = 960)
     {
         var g = new Grid();
@@ -23,94 +53,6 @@ internal sealed partial class ToolkitWindow
         Grid.SetRow(scroll, 1);
         g.Children.Add(scroll);
         return g;
-    }
-
-    // ------------------------------------------------------------------ Updates
-
-    private FrameworkElement UpdatesPage()
-    {
-        var page = new StackPanel { Spacing = 22 };
-        Entrance(page);
-        var waiting = _model.Tools.Where(t => _model.StateOfTool(t) == ToolState.UpdateAvailable).ToList();
-        var installedTools = _model.Tools.Where(t => _model.InstalledOf(t.Id) is { Found: true }).ToList();
-
-        // the summary
-        var head = new Grid { ColumnSpacing = 16 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.Children.Add(GradientTile("toolkit", 52));
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
-        words.Children.Add(Ui.Text(waiting.Count == 0 ? "Everything is up to date" : waiting.Count == 1 ? "1 update is ready" : $"{waiting.Count} updates are ready", 20, _t.Ink, FontWeights.Bold));
-        words.Children.Add(Ui.Text($"{installedTools.Count} of {_model.Tools.Length} tools on this PC" + (_model.CheckedAt is { } at ? $" · checked {Ago(at)}" : "") +
-            (_auto?.LastCheck is not null ? " · the Toolkit looks again every 4 hours" : ""), 13, _t.Muted, wrap: true));
-        Grid.SetColumn(words, 1);
-        head.Children.Add(words);
-        var act = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        if (waiting.Any(_model.CanInstall))
-            act.Children.Add(Ui.Filled(_t, _updatingAll ? "Updating…" : "Update all", ToolkitTheme.SystemUpdate, (_, _) => _ = UpdateAllAsync(waiting.Where(_model.CanInstall).ToList()), !_model.JobRunning && !_updatingAll));
-        act.Children.Add(Ui.Outlined(_t, _model.Busy ? "Checking…" : "Check now", "\uE72C", (_, _) => _ = _model.RefreshAsync(_life.Token), !_model.Busy));
-        Grid.SetColumn(act, 2);
-        head.Children.Add(act);
-        page.Children.Add(Ui.Card(_t, head, padding: new Thickness(20)));
-
-        // waiting
-        if (waiting.Count > 0)
-        {
-            var rows = new List<UIElement>();
-            foreach (var t in waiting)
-            {
-                var g = new Grid { Padding = new Thickness(14, 12, 14, 12), ColumnSpacing = 14 };
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                g.Children.Add(GradientTile(t.Id, 36));
-                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(Ui.Text(t.Name, 13.5, _t.Ink, FontWeights.SemiBold));
-                string when = t.Released is { } r && DateTimeOffset.TryParse(r, out var d) ? $" · released {Since(d)}" : "";
-                text.Children.Add(Ui.Text($"{_model.InstalledOf(t.Id)?.Version} → {t.Version}{when}", 12, _t.Muted));
-                if (_model.JobTool == t.Id) text.Children.Add(JobBar());
-                else if (_model.Results.TryGetValue(t.Id, out var res)) text.Children.Add(ResultBox(res));
-                Grid.SetColumn(text, 1);
-                g.Children.Add(text);
-                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-                if (t.Notes is { } notes) buttons.Children.Add(Ui.Quiet(_t, "What's new", null, (_, _) => WindowsToolHost.OpenInBrowser(notes)));
-                buttons.Children.Add(_model.Installer is not null && t.Download is not null
-                    ? Ui.Filled(_t, "Update", null, (_, _) => _ = RunJobAsync(() => _model.InstallAsync(t, token: _life.Token)), _model.CanInstall(t))
-                    : Ui.Filled(_t, "Get the update", null, (_, _) => WindowsToolHost.OpenInBrowser(t.Page)));
-                Grid.SetColumn(buttons, 2);
-                g.Children.Add(buttons);
-                rows.Add(g);
-            }
-            page.Children.Add(Ui.Panel(_t, "Ready to install", rows));
-        }
-
-        // how each installed tool is updated
-        var modes = new List<UIElement>();
-        foreach (var t in installedTools)
-        {
-            var m = _model.ModeOf(t.Id);
-            modes.Add(Ui.Row(_t, t.Name, Ui.Segments(_t, [("automatic", UpdateMode.Automatic.Label()), ("ask", UpdateMode.Ask.Label())], m == UpdateMode.Automatic ? "automatic" : "ask",
-                id => _model.SetMode(t.Id, id == "automatic" ? UpdateMode.Automatic : UpdateMode.Ask)),
-                m == UpdateMode.Automatic ? (t.Install.OpensAfterSilentInstall ? "Updated the next time you open it from the Toolkit" : "Updated as soon as it is closed") : "The Toolkit asks first"));
-        }
-        if (modes.Count == 0)
-        {
-            var none = Ui.Text("Once a tool is installed, choose here how it is updated.", 12.5, _t.Muted, wrap: true);
-            none.Margin = new Thickness(14);
-            modes.Add(none);
-        }
-        page.Children.Add(Ui.Panel(_t, "How each tool is updated", modes));
-
-        // history
-        var history = new StackPanel { Spacing = 12, Padding = new Thickness(16, 14, 16, 14) };
-        var items = ActivityItems();
-        if (items.Count == 0) history.Children.Add(Ui.Text("Installs and updates made by the Toolkit show here.", 12.5, _t.Muted));
-        foreach (var (name, text, glyph, colour, when) in items.Take(30)) history.Children.Add(ActivityLine(name, text, glyph, colour, when));
-        var historyPanel = Ui.Panel(_t, "History", []);
-        ((Border)historyPanel.Children[1]).Child = history;
-        page.Children.Add(historyPanel);
-        return Headed("Updates", ToolkitTheme.SystemUpdate, page);
     }
 
     // ------------------------------------------------------------------ one tool
@@ -138,7 +80,7 @@ internal sealed partial class ToolkitWindow
         var head = new Grid { ColumnSpacing = 20 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = GradientTile(t.Id, 76);
+        var icon = Ui.IconTile(_t, t.Id, 72);
         icon.VerticalAlignment = VerticalAlignment.Top;
         head.Children.Add(icon);
         var info = new StackPanel { Spacing = 6 };
@@ -158,10 +100,6 @@ internal sealed partial class ToolkitWindow
         Grid.SetColumn(info, 1);
         head.Children.Add(info);
         var headCard = Ui.Card(_t, head, padding: new Thickness(24));
-        var tint = new Microsoft.UI.Xaml.Media.LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
-        tint.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Blend(_t.Card, ToolColour(t.Id), _t.Dark ? 0.16 : 0.08), Offset = 0 });
-        tint.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = _t.Card, Offset = 0.7 });
-        headCard.Background = tint;
         page.Children.Add(headCard);
 
         // the facts
@@ -250,6 +188,36 @@ internal sealed partial class ToolkitWindow
         return b;
     }
 
+    // ------------------------------------------------------------------ progress while something installs
+
+    /// <summary>While a tool installs or updates: a small card in the corner, on every page.</summary>
+    private FrameworkElement? ProgressCard()
+    {
+        if (!_model.JobRunning || _model.JobTool is not { } id) return null;
+        var tool = _model.Tools.FirstOrDefault(t => t.Id == id);
+        var p = _model.JobProgress;
+        var g = new Grid { ColumnSpacing = 12, Width = 320 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(Ui.IconTile(_t, id, 36));
+        var text = new StackPanel { Spacing = 4 };
+        text.Children.Add(Ui.Text(tool?.Name ?? id, 13, _t.Ink, FontWeights.SemiBold));
+        text.Children.Add(Ui.Text(p?.Fraction is double f ? $"{p.Step} {Math.Round(f * 100)} %" : (p?.Step ?? "Starting") + "…", 12, _t.Muted));
+        text.Children.Add(new ProgressBar
+        {
+            IsIndeterminate = p?.Fraction is null, Value = (p?.Fraction ?? 0) * 100, Maximum = 100, Height = 4, MinHeight = 4,
+            Foreground = B(_t.Action), Background = B(_t.CardSoft), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 2, 0, 0),
+        });
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        var card = Ui.Card(_t, g, radius: 14, padding: new Thickness(14));
+        card.HorizontalAlignment = HorizontalAlignment.Right;
+        card.VerticalAlignment = VerticalAlignment.Bottom;
+        card.Margin = new Thickness(0, 0, 24, 24);
+        Ui.Raise(card, 24);
+        return card;
+    }
+
     // ------------------------------------------------------------------ Ctrl+K
 
     private sealed record Command(string Glyph, string Title, string Hint, Action Run, string Keys = "");
@@ -259,7 +227,7 @@ internal sealed partial class ToolkitWindow
         var list = new List<Command>
         {
             new("\uE80F", "Home", "Your tools", () => Navigate("home"), "Ctrl+1"),
-            new(ToolkitTheme.SystemUpdate, "Updates", "What is ready, how each tool is updated, the history", () => Navigate("updates")),
+            new(ToolkitTheme.SystemUpdate, "Show updates", "The tools with an update waiting", () => { _filter = "updates"; Navigate("home"); Render(); }),
         };
         foreach (var (id, name) in Apps) list.Add(new(ToolGlyph(id), "Open " + name, "In the Toolkit", () => Navigate(id), $"Ctrl+{Array.FindIndex(Apps, a => a.Id == id) + 2}"));
         foreach (var t in _model.Tools) list.Add(new(ToolGlyph(t.Id), t.Name + " details", "Versions, download, folder, updates, links", () => Navigate("tool/" + t.Id)));
