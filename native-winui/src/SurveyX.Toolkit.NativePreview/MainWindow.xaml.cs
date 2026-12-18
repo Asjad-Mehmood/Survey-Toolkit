@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Window
             browser = new WebView2 { Height = 180 };
             _browser = browser;
             BrowserHost.Children.Add(browser);
-            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: PreviewPaths.BrowserProfile);
+            var env = await CoreWebView2Environment.CreateAsync(null, PreviewPaths.BrowserProfile, null);
             if (_closed) return;
             await browser.EnsureCoreWebView2Async(env);
             if (_closed) return;
