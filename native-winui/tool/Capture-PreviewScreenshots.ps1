@@ -96,6 +96,9 @@ try {
             }
         }
     }
+    # a page that could not be drawn is noted in the probe's trace: show those lines
+    $trace = Join-Path $env:LOCALAPPDATA 'SurveyX Digital\Toolkit Native Preview\Data\ci-launch-trace.txt'
+    if (Test-Path -LiteralPath $trace) { Select-String -LiteralPath $trace -Pattern 'Render ' | ForEach-Object { Write-Host "trace: $($_.Line)" } }
 } finally {
     Remove-Item Env:SURVEYX_PREVIEW_LAUNCH_PROBE -ErrorAction SilentlyContinue
     Remove-Item Env:SURVEYX_PREVIEW_CAPTURE_ROUTE -ErrorAction SilentlyContinue
