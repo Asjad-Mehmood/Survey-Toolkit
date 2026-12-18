@@ -43,6 +43,8 @@ $routes = [ordered]@{
     'tools/folder-manager' = 'Survey-Toolkit-FolderManager'
     'account' = 'Survey-Toolkit-SignIn'
     'community' = 'Survey-Toolkit-Community'
+    'details/excel-to-kml' = 'Survey-Toolkit-Details'
+    'palette' = 'Survey-Toolkit-Palette'
 }
 $env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
 try {

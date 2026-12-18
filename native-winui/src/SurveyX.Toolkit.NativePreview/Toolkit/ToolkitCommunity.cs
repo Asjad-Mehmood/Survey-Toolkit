@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Text;
@@ -55,6 +54,7 @@ internal sealed partial class ToolkitWindow
                     bool solved = q.TryGetProperty("solved", out var s) && s.ValueKind == JsonValueKind.True;
                     questions.Add(new Question(title.GetString()!, url, answers, solved));
                 }
+            if (j.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Object && st.TryGetProperty("members", out var m) && m.TryGetInt32(out int members)) _communityMembers = members;
             string topic = app.ValueKind == JsonValueKind.Object && app.TryGetProperty("topicName", out var tn) && tn.ValueKind == JsonValueKind.String ? tn.GetString()! : "Survey Toolkit";
             return new Feed(topic, questions, join, browse);
         }

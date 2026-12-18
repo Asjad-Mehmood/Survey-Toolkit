@@ -668,3 +668,21 @@ public sealed class OldToolkitTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public sealed class SiteLinkTests
+{
+    [Theory]
+    [InlineData("https://blog.surveyxdigital.com/cut-fill", true)]
+    [InlineData("https://community.surveyxdigital.com/surveyor-questions-and-answers/x", true)]
+    [InlineData("https://www.surveyxdigital.com/toolkit", true)]
+    [InlineData("https://github.com/Asjad-Mehmood/x", true)]
+    [InlineData("http://blog.surveyxdigital.com/", false)]
+    [InlineData("https://surveyxdigital.com.evil.example/", false)]
+    [InlineData("https://evilsurveyxdigital.com/", false)]
+    [InlineData("https://blog.surveyxdigital.com:8443/", false)]
+    public void LinksOpenOnlyOnTheSitesOwnAddresses(string url, bool ok) => Assert.Equal(ok, SiteHosts.IsAllowedUrl(url));
+
+    [Fact]
+    public void DownloadsStayOnTheSiteAndGitHubReleases() =>
+        Assert.False(SiteHosts.IsAllowedDownload("https://blog.surveyxdigital.com/setup.exe"));
+}

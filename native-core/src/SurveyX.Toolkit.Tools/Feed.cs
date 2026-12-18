@@ -12,10 +12,12 @@ public static class SiteHosts
     public static readonly ImmutableHashSet<string> Auth = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase,
         "auth.surveyxdigital.com", "auth.exceltokml.com");
 
-    /// <summary>Links (pages, web apps, release notes) open only on the website and GitHub, over HTTPS.</summary>
+    /// <summary>Links (pages, web apps, release notes, the blog and community) open only on the website, its own
+    /// addresses (blog., community., support. …surveyxdigital.com) and GitHub, over HTTPS.</summary>
     public static bool IsAllowedUrl(string? url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps &&
-        (Site.Contains(u.Host) || u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase));
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort &&
+        (Site.Contains(u.Host) || u.Host.EndsWith(".surveyxdigital.com", StringComparison.OrdinalIgnoreCase) ||
+         u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Downloads (what gets installed) only from the website and the owner's GitHub releases.</summary>
     public static bool IsAllowedDownload(string? url)

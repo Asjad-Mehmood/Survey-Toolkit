@@ -92,8 +92,10 @@ internal sealed partial class ToolkitWindow : Window
         }
         _model = new ToolkitModel(api, _store, detector, installer, WindowsToolHost.StartDetached, PreviewBuild.Version);
         _model.Changed += QueueRender;
+        LoadKeptFeeds();
         if (!_sample && installer is not null) _auto = new AutoUpdater(_model, Notify);
         Content = _root;
+        SetUpWindowChrome();
         SizeToScreen();
         Shortcuts();
         _root.SizeChanged += (_, e) =>
@@ -128,6 +130,7 @@ internal sealed partial class ToolkitWindow : Window
             finally { _oldSignIn = null; _restored = true; }
             QueueRender();
             _ = CommunityIntroAsync();
+            _ = LoadFeedsAsync();
         }
         if (_auto is null)
         {
@@ -158,14 +161,75 @@ internal sealed partial class ToolkitWindow : Window
         switch (capture)
         {
             case "home-dark": _t = new ToolkitTheme(true); break;
-            case "updates": _filter = "updates"; break;
+            case "updates": _route = "updates"; break;
+            case "palette": _root.Loaded += (_, _) => _ = ShowPaletteAsync(); break;
             case "home": case "settings": case "account": _route = capture; break;
             case "help": _root.Loaded += (_, _) => _ = ShowHelpAsync(); break;
             case "community": _root.Loaded += (_, _) => _ = ShowCommunityAsync(intro: true); break;
             default:
                 if (capture.StartsWith("tools/", StringComparison.Ordinal)) _route = capture["tools/".Length..];
+                else if (capture.StartsWith("details/", StringComparison.Ordinal)) _route = "tool/" + capture["details/".Length..];
                 break;
         }
+    }
+
+    private bool _mica;
+
+    /// <summary>A Windows 11 window: the sidebar and title on Mica (the frosted desktop colour), the page on its own
+    /// raised layer; the title bar is part of the window. Windows 10 (no Mica) gets plain colours instead.</summary>
+    private void SetUpWindowChrome()
+    {
+        try
+        {
+            ExtendsContentIntoTitleBar = true;
+            AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
+        }
+        catch (Exception) { }
+        try
+        {
+            // the CI screenshots can't capture Mica: they show the plain colours
+            if (!_sample && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
+            {
+                SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+                _mica = true;
+            }
+        }
+        catch (Exception) { _mica = false; }
+    }
+
+    /// <summary>The title bar's buttons (minimise, maximise, close) in the theme's colours.</summary>
+    private void CaptionColours()
+    {
+        try
+        {
+            var bar = AppWindow.TitleBar;
+            bar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+            bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+            bar.ButtonForegroundColor = _t.Ink;
+            bar.ButtonInactiveForegroundColor = _t.Muted;
+            bar.ButtonHoverBackgroundColor = WithAlpha(_t.Ink, 0.07);
+            bar.ButtonHoverForegroundColor = _t.Ink;
+            bar.ButtonPressedBackgroundColor = WithAlpha(_t.Ink, 0.12);
+            bar.ButtonPressedForegroundColor = _t.Ink;
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>The colour behind the sidebar and title: Mica shows through, or a soft tint of the page.</summary>
+    private Brush ShellBrush => _mica ? B(Microsoft.UI.Colors.Transparent) : B(_t.Dark ? Hex(0x0C1019) : Hex(0xE8ECF6));
+
+    /// <summary>The title bar: the logo and name; dragging it moves the window.</summary>
+    private Grid TitleBar()
+    {
+        var g = new Grid { Height = 48, Background = B(Microsoft.UI.Colors.Transparent) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
+        row.Children.Add(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(5), Child = new Image { Source = Logo(), Width = 20, Height = 20 } });
+        row.Children.Add(Ui.Text("Survey Toolkit", 13, _t.Ink, FontWeights.SemiBold));
+        var tag = Ui.Text("by SurveyX Digital", 12, _t.Muted);
+        tag.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(tag);
+        g.Children.Add(row);
+        return g;
     }
 
     /// <summary>The keys of the Flutter Toolkit: Ctrl+1 Home, Ctrl+2 to Ctrl+7 the apps, Ctrl+, Settings, F1 Help.</summary>
@@ -186,6 +250,7 @@ internal sealed partial class ToolkitWindow : Window
         }
         Key((Windows.System.VirtualKey)188, ctrl, () => Navigate("settings"));
         Key(Windows.System.VirtualKey.F1, Windows.System.VirtualKeyModifiers.None, () => _ = ShowHelpAsync());
+        Key(Windows.System.VirtualKey.K, ctrl, () => _ = ShowPaletteAsync());
         _root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
     }
 
@@ -276,28 +341,52 @@ internal sealed partial class ToolkitWindow : Window
         else _scrollOffset = 0;
         _root.Children.Clear();
         _root.ColumnDefinitions.Clear();
+        _root.RowDefinitions.Clear();
         _root.RequestedTheme = _t.ElementTheme;
-        _root.Background = B(_t.Background);
+        _root.Background = ShellBrush;
+        CaptionColours();
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var title = TitleBar();
+        Grid.SetColumnSpan(title, 2);
+        _root.Children.Add(title);
+        try { SetTitleBar(title); } catch (Exception) { }
         if (NeedsSignIn || (_route == "account" && _sample) || (!_sample && !_restored && _account.Controller is not null))
         {
             _main = null;
-            _root.Children.Add(Safe(() => SignInScreen(checking: !_sample && !_restored), "sign-in"));
+            var signin = Safe(() => SignInScreen(checking: !_sample && !_restored), "sign-in");
+            Grid.SetRow(signin, 1);
+            _root.Children.Add(signin);
             return;
         }
         if (_route == "account") _route = "home";
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var sidebar = Sidebar();
+        Grid.SetRow((FrameworkElement)sidebar, 1);
         _root.Children.Add(sidebar);
         var main = new Grid();
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(main, 1);
-        _root.Children.Add(main);
+        // the page sits on its own layer, its top-left corner rounded, as in Windows 11's own apps
+        var layer = new Border
+        {
+            Background = B(_t.Background), BorderBrush = B(_t.Line), BorderThickness = new Thickness(1, 1, 0, 0),
+            CornerRadius = new CornerRadius(10, 0, 0, 0), Child = main,
+        };
+        Grid.SetColumn(layer, 1);
+        Grid.SetRow(layer, 1);
+        _root.Children.Add(layer);
         _main = main;
         bool app = Apps.Any(a => a.Id == _route);
         if (_route == "home") main.Children.Add(TopBar());
         main.Children.Add(Safe(() => PageElement(app), _route));
+        if (ProgressCard() is { } progress)
+        {
+            Grid.SetColumnSpan(progress, 2);
+            Grid.SetRow(progress, 1);
+            _root.Children.Add(progress);
+        }
     }
 
     /// <summary>Draws a page; if drawing it fails, says so on the page instead of closing the Toolkit.</summary>
@@ -323,6 +412,8 @@ internal sealed partial class ToolkitWindow : Window
         {
             "home" => Scroll(Home()),
             "settings" => SettingsScreen(),
+            "updates" => UpdatesPage(),
+            _ when _route.StartsWith("tool/", StringComparison.Ordinal) && _model.Tools.Concat(BuiltInTools.All).Any(t => "tool/" + t.Id == _route) => ToolPage(_route["tool/".Length..]),
             _ when app => AppPage(_route),
             _ => Scroll(Home()),
         };
@@ -375,33 +466,20 @@ internal sealed partial class ToolkitWindow : Window
     private UIElement Sidebar()
     {
         bool wide = SidebarWide;
-        var head = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 10, Height = 48, Padding = new Thickness(wide ? 16 : 0, 0, 0, 0),
-            HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center,
-        };
-        var logo = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center, Child = new Image { Source = Logo(), Width = 26, Height = 26 } };
-        head.Children.Add(logo);
-        if (wide)
-        {
-            var name = Ui.Text("Survey Toolkit", 14, _t.Ink, FontWeights.Bold);
-            name.CharacterSpacing = -14;
-            name.VerticalAlignment = VerticalAlignment.Center;
-            head.Children.Add(name);
-        }
-
-        var list = new StackPanel { Padding = new Thickness(0, 8, 0, 8) };
+        var head = new Border { Height = 0 };
+        var list = new StackPanel { Padding = new Thickness(0, 2, 0, 8) };
         list.Children.Add(NavItem("home", "Home", null, "\uE80F", wide));
+        list.Children.Add(NavItem("updates", "Updates", null, ToolkitTheme.SystemUpdate, wide, _model.CountIn(ToolState.UpdateAvailable)));
         if (wide) list.Children.Add(new Border { Padding = new Thickness(20, 14, 16, 6), Child = Ui.Text("Apps", 11.5, _t.Muted, FontWeights.SemiBold) });
         else list.Children.Add(new Border { Height = 8 });
         foreach (var (id, name) in Apps) list.Children.Add(NavItem(id, name, id, null, wide));
 
-        var bottom = new StackPanel { Padding = new Thickness(0, 6, 0, 6), BorderBrush = B(_t.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
+        var bottom = new StackPanel { Padding = new Thickness(0, 6, 0, 8) };
         bottom.Children.Add(NavItem("help", "Help", null, "\uE897", wide));
         bottom.Children.Add(NavItem("settings", "Settings", null, "\uE713", wide));
         bottom.Children.Add(AccountTile(wide));
 
-        var g = new Grid { Width = wide ? 248 : 64, Background = B(_t.Card), BorderBrush = B(_t.Line), BorderThickness = new Thickness(0, 0, 1, 0) };
+        var g = new Grid { Width = wide ? 248 : 64, Background = B(Microsoft.UI.Colors.Transparent) };
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -415,9 +493,11 @@ internal sealed partial class ToolkitWindow : Window
     }
 
     /// <summary>One line of the sidebar: a quiet hover, and a bar and tint on the page that is showing.</summary>
-    private Button NavItem(string route, string name, string? toolId, string? glyph, bool wide)
+    private Button NavItem(string route, string name, string? toolId, string? glyph, bool wide, int count = 0)
     {
-        bool on = _route == route;
+        bool on = _route == route || (route != "home" && _route == "tool/" + route);
+        // an app with an update waiting gets a gold dot
+        bool dot = toolId is not null && _model.Tools.FirstOrDefault(t => t.Id == toolId) is { } tool && _model.StateOfTool(tool) == ToolState.UpdateAvailable;
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         // the bar on the left of the page that is showing, as in Windows 11
         if (wide) row.Children.Add(new Border { Width = 3, Height = on ? 16 : 0, CornerRadius = new CornerRadius(2), Background = B(_t.Highlight), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center });
@@ -430,9 +510,31 @@ internal sealed partial class ToolkitWindow : Window
             text.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(text);
         }
+        var content = new Grid();
+        content.Children.Add(row);
+        if (count > 0)
+        {
+            // how many updates are waiting
+            var badge = new Border
+            {
+                MinWidth = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = B(_t.Accent), Padding = new Thickness(6, 0, 6, 0),
+                HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Right, VerticalAlignment = wide ? VerticalAlignment.Center : VerticalAlignment.Top,
+                Margin = wide ? new Thickness(0, 0, 10, 0) : new Thickness(0, -4, -6, 0),
+                Child = new TextBlock { Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture), FontSize = 11, FontWeight = FontWeights.Bold, FontFamily = Font(FontWeights.Bold), Foreground = B(_t.OnAccent), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            content.Children.Add(badge);
+        }
+        else if (dot)
+            content.Children.Add(new Border
+            {
+                Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = B(_t.Accent), BorderBrush = B(_t.Card), BorderThickness = new Thickness(1.5),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = wide ? VerticalAlignment.Center : VerticalAlignment.Top,
+                Margin = wide ? new Thickness(0, 0, 14, 0) : new Thickness(0, 2, 2, 0),
+            });
+        ToolTipService.SetToolTip(content, count > 0 ? $"{name}: {count} waiting" : name);
         var b = new Button
         {
-            Content = row,
+            Content = content,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center,
             Background = B(on ? _t.Selected : Microsoft.UI.Colors.Transparent),
@@ -443,9 +545,9 @@ internal sealed partial class ToolkitWindow : Window
             MinHeight = 42,
         };
         b.Resources["ButtonBackground"] = B(on ? _t.Selected : Microsoft.UI.Colors.Transparent);
-        b.Resources["ButtonBackgroundPointerOver"] = B(on ? _t.Selected : Blend(_t.Card, _t.Ink, 0.05));
-        b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
-        ToolTipService.SetToolTip(b, name);
+        b.Resources["ButtonBackgroundPointerOver"] = B(on ? _t.Selected : WithAlpha(_t.Ink, 0.05));
+        b.Resources["ButtonBackgroundPressed"] = B(WithAlpha(_t.Ink, 0.08));
+        if (wide) b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, name);
         b.Click += (_, _) => { if (route == "help") _ = ShowHelpAsync(); else Navigate(route); };
         return b;
@@ -522,7 +624,7 @@ internal sealed partial class ToolkitWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var search = new TextBox
         {
-            PlaceholderText = narrow ? "Search tools…" : "Search tools… (e.g. Excel to KML)",
+            PlaceholderText = narrow ? "Filter your tools…" : "Filter your tools… (Ctrl+K to go anywhere)",
             Text = _search,
             FontSize = 13,
             FontFamily = ToolkitTheme.Text,
@@ -571,15 +673,6 @@ internal sealed partial class ToolkitWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
         if (_model.Busy)
             actions.Children.Add(new Border { Padding = new Thickness(12, 0, 12, 0), Child = new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = B(_t.Action) } });
-        else if (narrow)
-            actions.Children.Add(Ui.IconButton(_t, "\uE72C", "Check for updates", (_, _) => _ = _model.RefreshAsync(_life.Token)));
-        else
-        {
-            var check = Ui.Outlined(_t, "Check for updates", null, (_, _) => _ = _model.RefreshAsync(_life.Token));
-            var row = (StackPanel)check.Content;
-            row.Children.Insert(0, Ui.Glyph("\uE72C", 16, _t.Highlight));
-            actions.Children.Add(check);
-        }
         var bell = Bell();
         ((FrameworkElement)bell).Margin = new Thickness(6, 0, 0, 0);
         actions.Children.Add(bell);
