@@ -1,6 +1,6 @@
 # Phase 04 — Native workspace and Fluent design system
 
-**Status:** Native shell compiled in both Windows modes; initial launch probe failed before displaying a window. Instrumented retry underway. Preview only; no production release or replacement.
+**Status:** Native shell compiled in both Windows modes; initial launch probe failed before displaying a window. Instrumented retry located a XamlParseException (0x802B000A) in MainWindow.InitializeComponent before service initialization. The shell is now constructed with strongly typed native controls; validation is pending. Preview only; no production release or replacement.
 
 ## Implemented
 
@@ -37,7 +37,7 @@ Run only the unsigned internal build in a disposable/test VM under normal Window
 - [x] XML and project-reference validation.
 - [x] Foundation regression: 74/74 tests and zero warnings/errors in [run 50244943873](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50244943873).
 - [x] Both integrated Windows deployment builds passed in [run 50245191733](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50245191733).
-- [ ] Runtime launch: initial probe exited before window appeared (exit -1073741189); instrumented retry needed.
+- [ ] Runtime launch: initial probe exited before window appeared (exit -1073741189); instrumented retry in run 50245693715 located the XAML parsing failure; typed shell replacement requires another launch check.
 - [ ] Actual Windows launch and interactive checks: resize 720–1920 logical px; 100/125/150/200% scaling; screen reader, keyboard only and high contrast; search, opening tabs, close/history and tab overflow.
 - [ ] Run/stop demo, verify 500,000 m; navigate during job and reopen Jobs; confirm no production mutations; theme persistence/fallback and file picker/WebView2/tray checks.
 - [ ] Verify framework-dependent launch on clean runtime-installed Windows; NSIS separate installer and coexistence. Compare Flutter vs native baseline metrics using Phase 01 protocol. Review actual Windows package locks and commit/enforce integrated graph later.

@@ -20,8 +20,11 @@ internal static class PreviewBootDiagnostics
             if (!PreviewUiPreferences.SafePath(folder) || !PreviewUiPreferences.SafePath(FilePath)) return;
             Directory.CreateDirectory(folder);
             if (!PreviewUiPreferences.SafePath(FilePath)) return;
+            string detail = exception?.GetType().FullName == "Microsoft.UI.Xaml.Markup.XamlParseException"
+                ? " | " + new string(exception!.Message.Take(1024).Select(c => char.IsControl(c) ? ' ' : c).ToArray())
+                : "";
             string error = exception is null ? "" :
-                $" | {exception.GetType().FullName} | 0x{exception.HResult.ToString("X8", CultureInfo.InvariantCulture)}";
+                $" | {exception.GetType().FullName} | 0x{exception.HResult.ToString("X8", CultureInfo.InvariantCulture)}" + detail;
             File.AppendAllText(FilePath, DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) +
                 " | " + stage + error + Environment.NewLine);
         }

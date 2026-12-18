@@ -27,6 +27,8 @@ public sealed partial class MainWindow : Window
         PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:start");
         InitializeComponent();
         PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:done");
+        InitializeShell();
+        PreviewBootDiagnostics.Mark("MainWindow.InitializeShell:done");
         _services = PreviewComposition.Build(TextWriter.Null);
         PreviewBootDiagnostics.Mark("MainWindow.Services:done");
         _home = _services.GetRequiredService<HomeViewModel>();

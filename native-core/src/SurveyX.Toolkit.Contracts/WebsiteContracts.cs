@@ -12,7 +12,8 @@ public enum WebsiteOperation
 public enum ProtocolFailure
 {
     InvalidResponse, UnsupportedSchema, Unauthorized, Forbidden, VerificationRequired,
-    ExpiredOrDenied, ServiceUnavailable, ServerRejected
+    ExpiredOrDenied, ServiceUnavailable, ServerRejected,
+    InvalidRequest, NetworkUnavailable, TimedOut, RedirectBlocked, ResponseTooLarge, SessionStorageUnavailable
 }
 
 public abstract record ProtocolResult<T>

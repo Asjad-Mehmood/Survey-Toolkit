@@ -8,7 +8,7 @@ using SurveyX.Toolkit.Contracts;
 namespace SurveyX.Toolkit.Infrastructure;
 
 /// <summary>Wire-format contract only. No request is sent here. No credentials are stored.
-/// Real HTTP client, redirect policy, retries, auth storage and staging tests belong to Phase 05.
+/// Phase 05 transport and account gateway consume this protocol; staging and protected storage remain separate.
 /// Legacy feed metadata is for display only; it does not authorize install/update operations.</summary>
 public static partial class LegacyWebsiteProtocol
 {
@@ -56,8 +56,7 @@ public static partial class LegacyWebsiteProtocol
     {
         var shape = Shape(operation);
         if (!VersionPattern().IsMatch(appVersion)) throw new ArgumentException("Invalid app version.", nameof(appVersion));
-        if (bearerToken is not null && (bearerToken.Length == 0 || bearerToken.Length > 8192 ||
-            bearerToken.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))))
+        if (bearerToken is not null && !IsBearerToken(bearerToken))
             throw new ArgumentException("Invalid bearer token.", nameof(bearerToken));
         if (shape.Required.Length == 0 && body is not null)
             throw new ArgumentException("Unexpected request body.", nameof(body));
@@ -110,7 +109,7 @@ public static partial class LegacyWebsiteProtocol
             StringField(user, "id") is not { } id || StringField(user, "email") is not { } email)
             return Invalid<AccountSession>();
         var token = StringField(root, "token");
-        if (requireToken && token is null) return Invalid<AccountSession>();
+        if ((requireToken && token is null) || (token is not null && !IsBearerToken(token))) return Invalid<AccountSession>();
         return Success(new AccountSession(new AccountIdentity(id, email.ToLowerInvariant(),
             StringField(user, "name") ?? ""), token));
     });
@@ -124,6 +123,16 @@ public static partial class LegacyWebsiteProtocol
                 ? Success(new VerificationChallenge(challenge, StringField(root, "sentTo") ?? "your email"))
                 : Fail<VerificationChallenge>(StatusFailure(status)));
     }
+
+    public static ProtocolResult<VerificationChallenge> ReadResentVerification(int status, ReadOnlyMemory<byte> json,
+        VerificationChallenge previous) =>
+        Read(status, json, root => Success(new VerificationChallenge(
+            StringField(root, "challenge") ?? previous.Challenge, StringField(root, "sentTo") ?? previous.SentTo)));
+
+    public static ProtocolResult<Acknowledgement> ReadAcknowledgement(int status, ReadOnlyMemory<byte> json) =>
+        status is >= 200 and < 300
+            ? (json.IsEmpty ? Success(Acknowledgement.Accepted) : Decode(json, _ => Success(Acknowledgement.Accepted)))
+            : Fail<Acknowledgement>(StatusFailure(status));
 
     public static ProtocolResult<DeviceStart> ReadDeviceStart(int status, ReadOnlyMemory<byte> json) =>
         Read(status, json, root =>
@@ -196,6 +205,9 @@ public static partial class LegacyWebsiteProtocol
             }
             return builder.Count == 0 ? Invalid<FeedSummary>() : Success(new FeedSummary(1, builder.ToImmutable()));
         });
+
+    internal static bool IsBearerToken(string token) =>
+        token.Length is > 0 and <= 8192 && token.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c));
 
     private static bool IsSecureWebsite(Uri url, bool allowAuth = false) =>
         url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0 &&
