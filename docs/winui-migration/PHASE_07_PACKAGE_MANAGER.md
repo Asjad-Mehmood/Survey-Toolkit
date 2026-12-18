@@ -1,6 +1,6 @@
 # Phase 07 — Tool detection and package manager
 
-**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented; CI pending. Package execution remains disabled.
+**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented. 152 tests passed; both Windows build modes and offline Tools page construction passed. Package execution remains disabled.
 
 ## Audited source contract
 
@@ -40,6 +40,12 @@ Read-only audit of current website GitHub source `Asjad-Mehmood/KML-WEBSITE-` (t
 Source files: `lib/toolkit/tools.ts` blob `f32192863e58935e1b243f3ef01cb13bedf7f048`; `lib/toolkit/feed.ts` blob `124864726a61324a05dfb0065af7156d18cd61d8`; `lib/products/roadpro.ts` blob `9353a813455e48f5fa06e2da3970f55dc1007bc4`. The feed can omit prelaunch Auto Draft if no version exists; null download/size and an unavailable release are legitimate. Treat owner/repository/file combinations as separate fixed allowlist entries rather than trusting any release under the owner. The website's latest manifest and release asset digest are useful integrity evidence but are not Authenticode or publisher signature verification.
 
 Compatibility discrepancy: current website source says RoadPro requires full AutoCAD/Civil 3D/Map 3D 2013+, while legacy Toolkit's built-in record and bundle manifest say 2014/R19.1+. Do not claim 2013 compatibility or infer edition from a registry root. Real supported editions, series and plugin versions must be validated before install is enabled. The common silent-install switches are only documented for the exact corresponding release; Excel to KML's /NOLAUNCH starts at 4.4.3 and Traverse's at 2.1.1 per source. The existing installer may force-close programs, so real execution must stay unavailable until running-tool detection and ownership gates pass.
+
+## Verification
+
+- [Foundation CI](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50254344440): 152 tests, 0 failed, 0 skipped, zero build errors and warnings; strict cancellation analyzer issue fixed.
+- [Windows CI](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50254163662): both deployment builds, native process/window launch, SQLite recovery and offline Tools page construction passed. The verified evidence ZIP digest is `585991e331c174d233ec4d7a2e43dc5013624aa1a31ebea121143eac468b864c`; launch trace contains `CI.ToolInventoryPane:constructed-offline`. Test/doc-only follow-up did not change Windows code. The probe does not scan real runner installations and does not certify actual tool detection on installed products.
+- [Internal Windows preview](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50254163662/artifacts/17207955939), seven-day retention. No stable release.
 
 ## Remaining implementation and gates
 
