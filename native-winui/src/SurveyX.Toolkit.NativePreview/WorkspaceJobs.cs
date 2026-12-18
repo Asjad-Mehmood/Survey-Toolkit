@@ -40,10 +40,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetLiveSetting(_jobHistory, AutomationLiveSetting.Polite);
         UpdateJobControls();
         _ = RefreshJobHistoryAsync();
-        return Page(Section(Heading("Jobs"), Secondary("Background processing · up to two workers, eight admitted jobs")),
+        return Page(PageHeader("Activity", "Background processing · up to two workers, eight admitted jobs"),
             Card(Section(Text("Synthetic distance calculation", 18, true),
                 Secondary("100,000 fixed 3-4-5 triangles. No survey files are used. Timing is a single preview run, not a benchmark."),
-                _jobSummary, _jobProgress, _jobStart, _jobCancel)),
+                _jobSummary, _jobProgress, ResponsiveCards([_jobStart, _jobCancel], 2, 240))),
             Card(Section(Text("Recent job history", 18, true),
                 Secondary("Status records survive restart. Interrupted jobs are never automatically rerun. Results and survey files are not stored here."),
                 _jobHistory, Action("Refresh history", () => _ = RefreshJobHistoryAsync()))));

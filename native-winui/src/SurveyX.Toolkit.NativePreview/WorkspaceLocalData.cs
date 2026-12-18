@@ -61,8 +61,8 @@ public sealed partial class MainWindow
         _pickBackup = Action("Review backup…", () => _ = ReviewBackupAsync());
         _restoreBackup = Action("Restore reviewed backup on restart", () => _ = ScheduleBackupRestoreAsync(), true);
         RefreshLocalControls();
-        return Page(Section(Heading("Settings"), Secondary("Local preferences and recovery for this separate native preview.")),
-            Card(Section(Text("Appearance", 18, true), _localTheme, _localCompact)),
+        return Page(PageHeader("Settings", "Personalize Toolkit and manage local data."),
+            Card(Section(SectionTitle("Appearance"), ResponsiveCards([_localTheme, _localCompact], 2, 240))),
             WindowsIntegrationCard(),
             Card(Section(Text("Local storage", 18, true), _localStatus,
                 Secondary("Separate SQLite database. Backups contain preferences and job metadata, not account secrets. Keep them private; they are not encrypted."),

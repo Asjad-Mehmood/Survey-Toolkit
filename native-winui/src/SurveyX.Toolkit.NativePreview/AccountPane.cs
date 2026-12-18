@@ -15,7 +15,7 @@ internal sealed class AccountPane : UserControl, IDisposable
     private readonly PreviewAccountHost _host;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly StackPanel _body = new() { Spacing = 16, MaxWidth = 760, Padding = new Thickness(24, 18, 24, 28) };
+    private readonly StackPanel _body = new() { Spacing = 14, MaxWidth = 1120, Padding = new Thickness(22, 16, 22, 24) };
     private readonly TextBlock _status = Text("", 15, true);
     private readonly TextBlock _message = Text("");
     private readonly StackPanel _actions = new() { Spacing = 12 };
@@ -29,8 +29,7 @@ internal sealed class AccountPane : UserControl, IDisposable
         _host = host;
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite);
-        _body.Children.Add(Text("Account", 30, true));
-        _body.Children.Add(Text("Sign in to SurveyX Digital, check access and manage an optional saved session."));
+        _body.Children.Add(ToolPaneUi.Header("Account", "Sign in to SurveyX Digital, check access and manage your session."));
         _body.Children.Add(Card(_status, _message));
         _body.Children.Add(_actions);
         _body.Children.Add(Card(Text("Embedded web sessions", 18, true),
@@ -306,7 +305,7 @@ internal sealed class AccountPane : UserControl, IDisposable
     private static Button ButtonFor(string label, Action click, bool primary = false)
     {
         var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left };
-        if (primary) button.Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyPrimaryButtonStyle"];
+        button.Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources[primary ? "SurveyPrimaryButtonStyle" : "SurveyButtonStyle"];
         button.Click += (_, _) => click();
         return button;
     }

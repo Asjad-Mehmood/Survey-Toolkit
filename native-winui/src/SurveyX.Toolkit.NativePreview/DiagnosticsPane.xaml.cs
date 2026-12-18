@@ -27,8 +27,8 @@ public sealed partial class DiagnosticsPane : UserControl, IDisposable
     public DiagnosticsPane()
     {
         BrowserButton = Command("Initialize WebView2 test", InitializeBrowser_Click);
-        var stack = new StackPanel { MaxWidth = 1080, Spacing = 24, Padding = new Thickness(32, 28, 32, 32) };
-        stack.Children.Add(Panel(Heading("Diagnostics", 30),
+        var stack = new StackPanel { MaxWidth = 1440, Spacing = 14, Padding = new Thickness(22, 16, 22, 24) };
+        stack.Children.Add(Panel(Heading("Diagnostics", 28),
             Description("Isolated Windows compatibility checks. No account, installation or production settings are accessed.")));
         stack.Children.Add(Card("Environment", EnvironmentStatus, Command("Check environment", CheckEnvironment_Click)));
         stack.Children.Add(Card("Native file picker", Description("Choose a synthetic CSV. Only its file name is displayed."),
@@ -78,7 +78,7 @@ public sealed partial class DiagnosticsPane : UserControl, IDisposable
 
     private static Button Command(string label, RoutedEventHandler handler)
     {
-        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyButtonStyle"] };
         button.Click += handler;
         return button;
     }

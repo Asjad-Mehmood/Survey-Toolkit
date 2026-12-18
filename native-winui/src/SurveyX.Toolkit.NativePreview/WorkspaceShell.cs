@@ -29,20 +29,20 @@ public sealed partial class MainWindow
         ShellRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         PreviewBootDiagnostics.Mark("Shell:header");
-        var header = new Grid { ColumnSpacing = 12 };
+        var header = new Grid { ColumnSpacing = 20 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        var markText = Text("SX", 13, true);
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 11, VerticalAlignment = VerticalAlignment.Center };
+        var markText = Text("SX", 14, true);
         markText.Style = ResourceStyle("SurveyHeroTextStyle");
         markText.HorizontalAlignment = HorizontalAlignment.Center;
         markText.VerticalAlignment = VerticalAlignment.Center;
         brand.Children.Add(new Border
         {
-            Width = 34, Height = 34, Child = markText, Style = ResourceStyle("SurveyBrandMarkStyle")
+            Width = 36, Height = 36, Child = markText, Style = ResourceStyle("SurveyBrandMarkStyle")
         });
-        BrandText = Section(Text("SurveyX Toolkit", 15, true), Secondary("Native preview"));
+        BrandText = Section(Text("SurveyX Toolkit", 16, true), Secondary("SurveyX Digital"));
         BrandText.Spacing = 0;
         BrandText.VerticalAlignment = VerticalAlignment.Center;
         brand.Children.Add(BrandText);
@@ -50,9 +50,9 @@ public sealed partial class MainWindow
 
         GlobalSearch = new AutoSuggestBox
         {
-            PlaceholderText = "Search tools and commands (Ctrl+K)",
+            PlaceholderText = "Search tools and commands  ·  Ctrl+K",
             QueryIcon = new SymbolIcon(Symbol.Find),
-            MaxWidth = 560,
+            MaxWidth = 520,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -67,24 +67,24 @@ public sealed partial class MainWindow
         ShellRoot.Children.Add(new Border
         {
             Style = ResourceStyle("SurveyShellDividerStyle"), BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(16, 10, 16, 10), Child = header
+            Padding = new Thickness(16, 8, 16, 8), Child = header
         });
 
         PreviewBootDiagnostics.Mark("Shell:navigation");
         Navigation = new NavigationView
         {
             PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
-            OpenPaneLength = 224,
+            OpenPaneLength = 194,
             CompactPaneLength = 48,
             IsSettingsVisible = false,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsPaneToggleButtonVisible = true,
             AlwaysShowHeader = false
         };
-        Navigation.MenuItems.Add(NavItem("Home", "home", Symbol.Home));
+        Navigation.MenuItems.Add(NavItem("Overview", "home", Symbol.Home));
         Navigation.MenuItems.Add(NavItem("Workspace", "workspace", Symbol.Folder));
         Navigation.MenuItems.Add(NavItem("Tools", "tools", Symbol.AllApps));
-        Navigation.MenuItems.Add(NavItem("Jobs", "jobs", Symbol.Clock));
+        Navigation.MenuItems.Add(NavItem("Activity", "jobs", Symbol.Clock));
         Navigation.FooterMenuItems.Add(NavItem("Account", "account", Symbol.Contact));
         Navigation.FooterMenuItems.Add(NavItem("Settings", "settings", Symbol.Setting));
         Navigation.FooterMenuItems.Add(NavItem("Help", "help", Symbol.Help));
@@ -92,10 +92,10 @@ public sealed partial class MainWindow
         Navigation.ItemInvoked += Navigation_ItemInvoked;
 
         PreviewBootDiagnostics.Mark("Shell:tabs");
-        var content = new Grid();
+        var content = new Grid { Style = ResourceStyle("SurveyContentStyle") };
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var toolbar = new Grid { Padding = new Thickness(12, 6, 12, 6), ColumnSpacing = 8 };
+        var toolbar = new Grid { Padding = new Thickness(10, 5, 10, 5), ColumnSpacing = 6 };
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -110,7 +110,7 @@ public sealed partial class MainWindow
         toolbar.Children.Add(BackButton);
         toolbar.Children.Add(ForwardButton);
         toolbar.Children.Add(Breadcrumb);
-        content.Children.Add(toolbar);
+        content.Children.Add(new Border { Style = ResourceStyle("SurveyShellDividerStyle"), BorderThickness = new Thickness(1, 0, 0, 1), Child = toolbar });
         WorkspaceTabs = new TabView
         {
             IsAddTabButtonVisible = false,
@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         var footer = new Grid { ColumnSpacing = 16 };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        StatusText = Text("Native preview · account actions are explicit", 12);
+        StatusText = Text("Native preview • account connection is opt-in", 12);
         StatusText.TextTrimming = TextTrimming.CharacterEllipsis;
         StatusText.TextWrapping = TextWrapping.NoWrap;
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
@@ -167,7 +167,7 @@ public sealed partial class MainWindow
 
     private static Button IconButton(Symbol icon, string description, RoutedEventHandler action)
     {
-        var result = new Button { Content = new SymbolIcon(icon) };
+        var result = new Button { Content = new SymbolIcon(icon), Style = ResourceStyle("SurveyButtonStyle"), Width = 36, Padding = new Thickness(6), MinHeight = 32 };
         AutomationProperties.SetName(result, description);
         ToolTipService.SetToolTip(result, description);
         result.Click += action;

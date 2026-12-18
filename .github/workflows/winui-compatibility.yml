@@ -61,3 +61,14 @@ jobs:
           path: native-winui/artifacts/*/SurveyXToolkitNativePreview-win-x64-self-contained.zip
           if-no-files-found: error
           retention-days: 7
+      - name: Capture redesigned interface
+        if: steps.launch_probe.outcome == 'success'
+        run: ./tool/Capture-PreviewScreenshots.ps1
+      - name: Upload interface screenshots
+        if: steps.launch_probe.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-preview-interface-screenshots
+          path: native-winui/artifacts/*/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7

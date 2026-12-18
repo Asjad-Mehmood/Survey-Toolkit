@@ -21,7 +21,7 @@ internal sealed class WebWorkspacePane : UserControl, IDisposable
     private readonly string _id;
     private readonly Uri _entry;
     private readonly Grid _browserHost = new();
-    private readonly StackPanel _intro = new() { Spacing = 12, Padding = new Thickness(24), MaxWidth = 760, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _intro = new() { Spacing = 12, Padding = new Thickness(22, 16, 22, 24), MaxWidth = 900, VerticalAlignment = VerticalAlignment.Top };
     private readonly TextBlock _status = Text("Choose how to open this workspace.");
     private readonly ProgressRing _loading = new() { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed };
     private readonly Button _withAccount, _withoutAccount, _back, _forward, _reload, _stop, _openLink, _cancelDownload;
@@ -65,15 +65,17 @@ internal sealed class WebWorkspacePane : UserControl, IDisposable
             Content = new ScrollViewer { Content = packages, MaxHeight = 236, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
         Grid.SetRow(statusPanel, 1); root.Children.Add(statusPanel);
 
-        _intro.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        _intro.Children.Add(Text("Open the existing SurveyX web app in this tab. Keep the tab open to retain in-progress work."));
+        _intro.Children.Add(ToolPaneUi.Header(title, "Private web workspace · work in this tab or open in your browser."));
         _withAccount = Button("Open with Toolkit account", () => _ = StartAsync(true));
         _withoutAccount = Button("Open without account transfer", () => _ = StartAsync(false));
-        _intro.Children.Add(_withAccount); _intro.Children.Add(_withoutAccount);
-        _intro.Children.Add(Button("Manage SurveyX account", openAccount));
-        _intro.Children.Add(Text("Account transfer requires verified Toolkit access. Otherwise use the web app's own sign-in or your browser. Embedded workspaces use private browsing sessions; export important work before closing."));
-        _intro.Children.Add(new HyperlinkButton { Content = "Get WebView2 from Microsoft", NavigateUri = new Uri("https://developer.microsoft.com/microsoft-edge/webview2/") });
-        _browserHost.Children.Add(_intro);
+        _withoutAccount.Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyPrimaryButtonStyle"];
+        _intro.Children.Add(ToolPaneUi.Card("Open workspace",
+            ToolPaneUi.Secondary("Choose how to open the existing SurveyX web app. Keep this tab open to retain in-progress work."),
+            _withoutAccount, _withAccount, Button("Manage SurveyX account", openAccount)));
+        _intro.Children.Add(ToolPaneUi.Card("Privacy and browser requirements",
+            ToolPaneUi.Secondary("Account transfer requires verified Toolkit access. Otherwise use the web app's own sign-in or your browser. Embedded workspaces use private sessions; export important work before closing."),
+            new HyperlinkButton { Content = "Get WebView2 from Microsoft", NavigateUri = new Uri("https://developer.microsoft.com/microsoft-edge/webview2/") }));
+        _browserHost.Children.Add(new ScrollViewer { Content = _intro, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Grid.SetRow(_browserHost, 2); root.Children.Add(_browserHost);
         Content = root;
         UpdateControls();
@@ -82,7 +84,7 @@ internal sealed class WebWorkspacePane : UserControl, IDisposable
     private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap };
     private static Button Button(string caption, Action action)
     {
-        var button = new Button { Content = caption, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Content = caption, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyButtonStyle"] };
         button.Click += (_, _) => action();
         return button;
     }

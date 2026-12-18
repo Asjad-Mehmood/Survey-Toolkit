@@ -7,42 +7,126 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SurveyCanvasBrush" Color="#F3F6FA"/>
+                    <SolidColorBrush x:Key="SurveySurfaceBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="SurveyStrokeBrush" Color="#DCE3EB"/>
+                    <SolidColorBrush x:Key="SurveyMutedBrush" Color="#52647A"/>
+                    <SolidColorBrush x:Key="SurveyIconBrush" Color="#175986"/>
+                    <SolidColorBrush x:Key="SurveyIconSurfaceBrush" Color="#E8F1F8"/>
+                    <SolidColorBrush x:Key="SurveyHeroBrush" Color="#163B57"/>
+                    <SolidColorBrush x:Key="SurveyHeroInkBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="SurveyHeroMutedBrush" Color="#D1E4F2"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="SurveyCanvasBrush" Color="#101923"/>
+                    <SolidColorBrush x:Key="SurveySurfaceBrush" Color="#1B2835"/>
+                    <SolidColorBrush x:Key="SurveyStrokeBrush" Color="#354656"/>
+                    <SolidColorBrush x:Key="SurveyMutedBrush" Color="#B5C3D1"/>
+                    <SolidColorBrush x:Key="SurveyIconBrush" Color="#A6D9F5"/>
+                    <SolidColorBrush x:Key="SurveyIconSurfaceBrush" Color="#263F54"/>
+                    <SolidColorBrush x:Key="SurveyHeroBrush" Color="#183C58"/>
+                    <SolidColorBrush x:Key="SurveyHeroInkBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="SurveyHeroMutedBrush" Color="#D1E4F2"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SurveyCanvasBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="SurveySurfaceBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="SurveyStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="SurveyMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="SurveyIconBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+                    <SolidColorBrush x:Key="SurveyIconSurfaceBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+                    <SolidColorBrush x:Key="SurveyHeroBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="SurveyHeroInkBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="SurveyHeroMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <Style x:Key="SurveyShellStyle" TargetType="Grid">
-                <Setter Property="Background" Value="{ThemeResource ApplicationPageBackgroundThemeBrush}"/>
+                <Setter Property="Background" Value="{ThemeResource SurveyCanvasBrush}"/>
             </Style>
-            <Style x:Key="SurveyShellDividerStyle" TargetType="Border">
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <Style x:Key="SurveySurfaceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurveySurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
             </Style>
+            <Style x:Key="SurveyContentStyle" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource SurveyCanvasBrush}"/>
+            </Style>
+            <Style x:Key="SurveyShellDividerStyle" TargetType="Border" BasedOn="{StaticResource SurveySurfaceStyle}"/>
             <Style x:Key="SurveyBrandMarkStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Background" Value="{ThemeResource SurveyHeroBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="9"/>
             </Style>
             <Style x:Key="SurveyTitleStyle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="30"/>
+                <Setter Property="FontSize" Value="28"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
-            <Style x:Key="SurveyPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"/>
+            <Style x:Key="SurveySectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="18"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+            <Style x:Key="SurveyButtonStyle" TargetType="Button">
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Padding" Value="12,7"/>
+                <Setter Property="MinHeight" Value="34"/>
+            </Style>
+            <Style x:Key="SurveyPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Padding" Value="12,7"/>
+                <Setter Property="MinHeight" Value="34"/>
+            </Style>
+            <Style x:Key="SurveyToolTileStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource SurveySurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Padding" Value="12"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+            </Style>
             <Style x:Key="SurveyCardStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                <Setter Property="Background" Value="{ThemeResource SurveySurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Padding" Value="16"/>
+            </Style>
+            <Style x:Key="SurveyHeroStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurveyHeroBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="10"/>
                 <Setter Property="Padding" Value="18"/>
             </Style>
-            <Style x:Key="SurveyHeroStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource AccentFillColorSecondaryBrush}"/>
-                <Setter Property="CornerRadius" Value="10"/>
-                <Setter Property="Padding" Value="22"/>
-            </Style>
             <Style x:Key="SurveyHeroTextStyle" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                <Setter Property="Foreground" Value="{ThemeResource SurveyHeroInkBrush}"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
-            <Style x:Key="SurveySecondaryTextStyle" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Style x:Key="SurveyHeroDescriptionStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource SurveyHeroMutedBrush}"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
                 <Setter Property="FontSize" Value="13"/>
+            </Style>
+            <Style x:Key="SurveySecondaryTextStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource SurveyMutedBrush}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="FontSize" Value="13"/>
+            </Style>
+            <Style x:Key="SurveyIconTileStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurveyIconSurfaceBrush}"/>
+                <Setter Property="CornerRadius" Value="7"/>
+            </Style>
+            <Style x:Key="SurveyIconStyle" TargetType="SymbolIcon">
+                <Setter Property="Foreground" Value="{ThemeResource SurveyIconBrush}"/>
+            </Style>
+            <Style x:Key="SurveyRuleStyle" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource SurveyStrokeBrush}"/>
             </Style>
         </ResourceDictionary>
     </Application.Resources>

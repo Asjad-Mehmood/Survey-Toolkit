@@ -54,7 +54,7 @@ internal sealed class CompanionLaunchPanel : UserControl, IDisposable
     private static TextBlock Label(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
     private static Button Command(string caption, Action action)
     {
-        var button = new Button { Content = caption, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Content = caption, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyButtonStyle"] };
         button.Click += (_, _) => action();
         return button;
     }

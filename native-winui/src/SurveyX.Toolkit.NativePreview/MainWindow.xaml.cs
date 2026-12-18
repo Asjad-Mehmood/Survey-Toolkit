@@ -29,7 +29,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         PreviewBootDiagnostics.Mark("MainWindow.Root:start");
-        Title = "SurveyX Toolkit · Native Preview";
+        Title = "SurveyX Toolkit";
         _webSession = new(_accountHost);
         _webSession.Invalidated += ResetWebSessions;
         _accountHost.WebSessionsEnding += ResetWebSessions;
@@ -96,6 +96,13 @@ public sealed partial class MainWindow : Window
                 SyncTabs();
             }
             PreviewBootDiagnostics.Mark("CI.Companions:constructed-offline");
+            // CI screenshot route selection is intentionally limited to known offline views.
+            string? capture = Environment.GetEnvironmentVariable("SURVEYX_PREVIEW_CAPTURE_ROUTE");
+            if (capture is WorkspaceRoutes.Home or WorkspaceRoutes.Workspace or WorkspaceRoutes.Tools or
+                WorkspaceRoutes.Jobs or WorkspaceRoutes.Settings or WorkspaceRoutes.Account or
+                WorkspaceRoutes.Help or WorkspaceRoutes.Diagnostics or "tools/excel-to-kml" or
+                "tools/traverse" or "tools/slope" or "tools/auto-draft" or "tools/folder-manager" or "tools/roadpro")
+                OpenRoute(capture);
         }
         _ = RefreshCatalogAsync();
         if (!PreviewBootDiagnostics.Enabled) { InitializeWindowsIntegration(); _ = InitializeLocalDataAsync(); }
@@ -109,7 +116,7 @@ public sealed partial class MainWindow : Window
             StatusText.Text = "Open-tab limit reached (8). Close another tab first.";
             return;
         }
-        StatusText.Text = "Native preview · account actions are explicit";
+        StatusText.Text = "Native preview • account connection is opt-in";
         SyncTabs();
     }
 
@@ -136,7 +143,7 @@ public sealed partial class MainWindow : Window
                 var tab = new TabViewItem
                 {
                     Tag = route.Id,
-                    Header = route.Title,
+                    Header = id == WorkspaceRoutes.Home ? "Overview" : id == WorkspaceRoutes.Jobs ? "Activity" : route.Title,
                     IsClosable = id != WorkspaceRoutes.Home,
                     Content = CreateView(route)
                 };
@@ -148,7 +155,7 @@ public sealed partial class MainWindow : Window
                 ? WorkspaceRoutes.Tools : _navigation.Active;
             Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
                 .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag as string == selectedNavigation);
-            Breadcrumb.Text = WorkspaceRoutes.Find(_navigation.Active)!.Title;
+            Breadcrumb.Text = _navigation.Active == WorkspaceRoutes.Home ? "Overview" : _navigation.Active == WorkspaceRoutes.Jobs ? "Activity" : WorkspaceRoutes.Find(_navigation.Active)!.Title;
             BackButton.IsEnabled = _navigation.CanGoBack;
             ForwardButton.IsEnabled = _navigation.CanGoForward;
         }

@@ -31,9 +31,8 @@ internal sealed class RoadProPane : UserControl, IDisposable
         _search.TextChanged += (_, _) => RenderCommands();
         AutomationProperties.SetLiveSetting(_diagnostics, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(_referenceStatus, AutomationLiveSetting.Polite);
-        var stack = new StackPanel { Spacing = 16, Padding = new Thickness(24, 18, 24, 28), MaxWidth = 1150 };
-        stack.Children.Add(ToolPaneUi.Title("RoadPro", 30));
-        stack.Children.Add(ToolPaneUi.Text("AutoCAD road design · plugin and companion management"));
+        var stack = new StackPanel { Spacing = 14, Padding = new Thickness(22, 16, 22, 24), MaxWidth = 1440 };
+        stack.Children.Add(ToolPaneUi.Header("RoadPro", "AutoCAD integration · command reference and installation diagnostics"));
         stack.Children.Add(ToolPaneUi.Card("Compatibility and bundle diagnostics", _scan, _diagnostics,
             ToolPaneUi.Text("The legacy Toolkit bundle targets full 64-bit AutoCAD, Civil 3D and Map 3D R19.1 (2014) or newer. Series detection does not prove successful loading. No AutoCAD security settings or Startup Suite entries are changed.")));
         stack.Children.Add(ToolPaneUi.Card("Open AutoCAD separately", _cad, ToolPaneUi.Text("Save existing drawings; if AutoCAD is running, use its existing window. Type RDP in AutoCAD after confirming RoadPro is loaded.")));
@@ -124,7 +123,7 @@ internal sealed class RoadProPane : UserControl, IDisposable
                 row.Children.Add(ToolPaneUi.Text("Maintenance command · use the official Hub or guide; copying is disabled here."));
             else
                 row.Children.Add(ToolPaneUi.Button("Copy " + command.Shortcut, () => Copy(command)));
-            _commands.Children.Add(new Border { Padding = new Thickness(0, 4, 0, 8), Child = row });
+            _commands.Children.Add(new Border { Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyRuleStyle"], BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 7, 0, 9), Child = row });
         }
     }
 
