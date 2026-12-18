@@ -28,7 +28,23 @@
   <ItemGroup>
     <ProjectReference Include="../../../native-core/src/SurveyX.Toolkit.Composition/SurveyX.Toolkit.Composition.csproj" />
     <ProjectReference Include="../../../native-core/src/SurveyX.Engine.Core/SurveyX.Engine.Core.csproj" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="[10.0.0]" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="[2.7.2]" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="[10.0.28000.3231]" />
   </ItemGroup>
+  <!-- Unpackaged WinUI publish can omit the generated application PRI.
+       See microsoft/WindowsAppSDK#6720. Require it in the output instead of
+       silently shipping a preview that cannot load its application resources. -->
+  <Target Name="EnsureSurveyXApplicationResources" AfterTargets="Publish"
+          Condition="'$(WindowsPackageType)' == 'None' and '$(UseWinUI)' == 'true'">
+    <Error Condition="'$(ProjectPriFullPath)' == '' or !Exists('$(ProjectPriFullPath)')"
+           Text="The native preview application PRI was not generated." />
+    <Error Condition="'$(ProjectPriFileName)' == ''"
+           Text="The native preview application PRI filename is absent." />
+    <PropertyGroup>
+      <_SurveyXPublishedPri>$([System.IO.Path]::Combine('$(PublishDir)', '$(ProjectPriFileName)'))</_SurveyXPublishedPri>
+    </PropertyGroup>
+    <Copy SourceFiles="$(ProjectPriFullPath)" DestinationFiles="$(_SurveyXPublishedPri)" SkipUnchangedFiles="true" />
+    <Message Text="Verified application PRI publish: $(_SurveyXPublishedPri)" Importance="High" />
+  </Target>
 </Project>

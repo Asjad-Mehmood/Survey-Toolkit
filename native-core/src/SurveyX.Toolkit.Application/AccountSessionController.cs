@@ -2,12 +2,19 @@ using SurveyX.Toolkit.Contracts;
 
 namespace SurveyX.Toolkit.Application;
 
-public enum SessionState { SignedOut, VerificationRequired, SignedIn, Offline, Unverified }
-public enum SessionAction { Completed, Busy, Superseded, VerificationRequired, Failed, Cancelled }
+public enum SessionState { SignedOut, VerificationRequired, SignedIn, Offline, Unverified, DevicePending }
+public enum SessionAction { Completed, Busy, Superseded, VerificationRequired, Failed, Cancelled, DevicePending, PollTooSoon }
+
+/// <summary>Only the user-facing browser challenge, never the polling secret.</summary>
+public sealed class DeviceSignInPrompt(string code, Uri url)
+{
+    public string Code { get; } = code;
+    public Uri Url { get; } = url;
+}
 
 /// <summary>Token-free UI state. Identity is not proof of tester authorization.</summary>
 public sealed record SessionView(SessionState State, bool TesterAuthorized, AccountIdentity? Identity,
-    string? VerificationDestination, ProtocolFailure? Failure);
+    string? VerificationDestination, ProtocolFailure? Failure, DeviceSignInPrompt? Device = null);
 public sealed record SessionOutcome(SessionAction Action, ProtocolFailure? Failure = null);
 
 /// <summary>Memory-only session state machine. Does not access disk, launch a browser or
@@ -16,12 +23,16 @@ public sealed record SessionOutcome(SessionAction Action, ProtocolFailure? Failu
 public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProvider clock) : IAccountStatus
 {
     private static readonly TimeSpan PermissionLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan DeviceLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan DevicePollInterval = TimeSpan.FromSeconds(3);
     private readonly object _gate = new();
     private long _epoch;
     private bool _busy, _signingOut;
     private string? _token;
     private AccountIdentity? _identity;
     private VerificationChallenge? _challenge;
+    private DeviceStart? _device;
+    private long _deviceAt, _lastDevicePoll;
     private SessionState _state;
     private ProtocolFailure? _failure;
     private long? _permissionAt;
@@ -32,7 +43,12 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         get
         {
             lock (_gate)
-                return new(_state, HasFreshPermission(), _identity, _challenge?.SentTo, _failure);
+            {
+                bool expired = _device is not null && DeviceExpired();
+                return new(expired ? SessionState.SignedOut : _state, HasFreshPermission(), _identity,
+                    _challenge?.SentTo, expired ? ProtocolFailure.ExpiredOrDenied : _failure,
+                    _device is not null && !expired ? new DeviceSignInPrompt(_device.Code, _device.Url) : null);
+            }
         }
     }
 
@@ -42,7 +58,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         lock (_gate)
             return ValueTask.FromResult(new AccountSnapshot(_state switch
             {
-                SessionState.SignedOut or SessionState.VerificationRequired => AccountAccess.Anonymous,
+                SessionState.SignedOut or SessionState.VerificationRequired or SessionState.DevicePending => AccountAccess.Anonymous,
                 SessionState.Offline => AccountAccess.Offline,
                 SessionState.SignedIn when HasFreshPermission() => AccountAccess.Authorized,
                 SessionState.SignedIn when PermissionIsFresh() => AccountAccess.Denied,
@@ -128,6 +144,93 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         }
     }, token);
 
+    /// <summary>Starts a browser device challenge on explicit user action. The UI chooses
+    /// whether to open the validated browser URL; this controller never launches it.</summary>
+    public Task<SessionOutcome> StartDeviceAsync(CancellationToken token = default) => RunAsync(async (epoch, ct) =>
+    {
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            if (_token is not null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            Clear(SessionState.SignedOut);
+        }
+        var result = await accounts.StartDeviceAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (result is not ProtocolResult<DeviceStart>.Success success)
+            return SetFailure(epoch, FailureOf(result), preserveSession: false);
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            _device = success.Value;
+            _deviceAt = _lastDevicePoll = clock.GetTimestamp();
+            _state = SessionState.DevicePending;
+            return new(SessionAction.DevicePending);
+        }
+    }, token);
+
+    /// <summary>One explicit poll. The UI may repeat after three seconds; no hidden
+    /// scheduler, duplicate request, or unlimited polling. Server expiry takes priority;
+    /// local expiry is a conservative five-minute upper bound from challenge receipt.</summary>
+    public Task<SessionOutcome> PollDeviceAsync(CancellationToken token = default) => RunAsync(async (epoch, ct) =>
+    {
+        DeviceStart? device;
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            device = _device;
+            if (device is null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            if (DeviceExpired()) return ExpireDevice();
+            if (clock.GetElapsedTime(_lastDevicePoll) < DevicePollInterval)
+                return new(SessionAction.PollTooSoon);
+            _lastDevicePoll = clock.GetTimestamp();
+        }
+
+        var result = await accounts.PollDeviceAsync(device, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        AccountSession? session = null;
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            if (DeviceExpired()) return ExpireDevice();
+            if (result is ProtocolResult<DevicePollReply>.Success success)
+            {
+                if (success.Value.State == DevicePollState.ExpiredOrDenied) return ExpireDevice();
+                if (success.Value.State == DevicePollState.Pending)
+                {
+                    _failure = null;
+                    return new(SessionAction.DevicePending);
+                }
+                session = success.Value.Session;
+                if (session is null)
+                {
+                    Clear(SessionState.SignedOut);
+                    _failure = ProtocolFailure.InvalidResponse;
+                    return new(SessionAction.Failed, _failure);
+                }
+            }
+            else
+            {
+                var reason = FailureOf(result);
+                if (reason is ProtocolFailure.ExpiredOrDenied or ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden)
+                    return ExpireDevice();
+                _failure = reason;
+                return new(SessionAction.Failed, reason);
+            }
+        }
+        return await EstablishAsync(epoch, session!, null, ct).ConfigureAwait(false);
+    }, token);
+
+    // Assumes the local state lock is held.
+    private bool DeviceExpired() => clock.GetElapsedTime(_deviceAt) >= DeviceLifetime ||
+        clock.GetElapsedTime(_deviceAt) < TimeSpan.Zero;
+
+    private SessionOutcome ExpireDevice()
+    {
+        Clear(SessionState.SignedOut);
+        _failure = ProtocolFailure.ExpiredOrDenied;
+        return new(SessionAction.Failed, _failure);
+    }
+
     /// <summary>Explicit restoration from a trusted credential source. A token alone grants nothing.</summary>
     public Task<SessionOutcome> RestoreAsync(string bearer, CancellationToken token = default) =>
         RunAsync(async (epoch, ct) =>
@@ -199,6 +302,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
             _token = bearer;
             _identity = session.User;
             _challenge = null;
+            _device = null;
             _state = SessionState.Unverified;
             _failure = null;
             _permissionAt = null;
@@ -262,6 +366,8 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         _token = null;
         _identity = null;
         _challenge = null;
+        _device = null;
+        _deviceAt = _lastDevicePoll = 0;
         _permissionAt = null;
         _tester = false;
         _failure = null;

@@ -227,4 +227,77 @@ public sealed class AccountSessionControllerTests
         Assert.False(controller.View.TesterAuthorized);
         Assert.Equal(SessionState.SignedOut, controller.View.State);
     }
+
+    [Fact]
+    public async Task BrowserDevicePollIsRateLimitedAndRequiresPermission()
+    {
+        int polls = 0;
+        var clock = new Clock();
+        var controller = Create((op, _) => op switch
+        {
+            WebsiteOperation.DeviceStart => Reply(200, """{"code":"TEST123","poll":"fixture-poll-secret","url":"/link"}"""),
+            WebsiteOperation.DevicePoll => ++polls == 1 ? Reply(200, """{"state":"pending"}""") : Reply(200, Session),
+            WebsiteOperation.ToolkitMe => Reply(200, """{"tester":true}"""),
+            _ => throw new InvalidOperationException()
+        }, clock);
+        Assert.Equal(SessionAction.DevicePending, (await controller.StartDeviceAsync(CT)).Action);
+        Assert.Equal("TEST123", controller.View.Device!.Code);
+        Assert.DoesNotContain("fixture-poll-secret", controller.View.ToString());
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(SessionAction.PollTooSoon, (await controller.PollDeviceAsync(CT)).Action);
+        Assert.Equal(0, polls);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(SessionAction.DevicePending, (await controller.PollDeviceAsync(CT)).Action);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(SessionAction.PollTooSoon, (await controller.PollDeviceAsync(CT)).Action);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(SessionAction.Completed, (await controller.PollDeviceAsync(CT)).Action);
+        Assert.True(controller.View.TesterAuthorized);
+        Assert.Null(controller.View.Device);
+        Assert.Equal(2, polls);
+    }
+
+    [Fact]
+    public async Task ExpiredDeviceChallengeDoesNotSendAnotherRequest()
+    {
+        var clock = new Clock();
+        var controller = Create((op, _) => op == WebsiteOperation.DeviceStart
+            ? Reply(200, """{"code":"TEST123","poll":"fixture","url":"/link"}""")
+            : throw new InvalidOperationException("Expired challenge must not poll"), clock);
+        await controller.StartDeviceAsync(CT);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Null(controller.View.Device);
+        Assert.Equal(ProtocolFailure.ExpiredOrDenied, (await controller.PollDeviceAsync(CT)).Failure);
+        Assert.Equal(SessionState.SignedOut, controller.View.State);
+    }
+
+    [Fact]
+    public async Task ServerDeniedDeviceChallengeClearsPrompt()
+    {
+        var clock = new Clock();
+        var controller = Create((op, _) => op switch
+        {
+            WebsiteOperation.DeviceStart => Reply(200, """{"code":"TEST123","poll":"fixture","url":"/link"}"""),
+            WebsiteOperation.DevicePoll => Reply(200, """{"state":"denied"}"""),
+            _ => throw new InvalidOperationException()
+        }, clock);
+        await controller.StartDeviceAsync(CT);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(ProtocolFailure.ExpiredOrDenied, (await controller.PollDeviceAsync(CT)).Failure);
+        Assert.Null(controller.View.Device);
+        Assert.False(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task DeviceChallengeLocalCancellationDoesNotPollOrExposeSecret()
+    {
+        var controller = Create((op, _) => op == WebsiteOperation.DeviceStart
+            ? Reply(200, """{"code":"TEST123","poll":"fixture","url":"/link"}""")
+            : throw new InvalidOperationException());
+        await controller.StartDeviceAsync(CT);
+        Assert.Equal(SessionAction.Completed, (await controller.LogoutAsync(CT)).Action);
+        Assert.Null(controller.View.Device);
+        Assert.Equal(SessionState.SignedOut, controller.View.State);
+        Assert.Equal(ProtocolFailure.InvalidRequest, (await controller.PollDeviceAsync(CT)).Failure);
+    }
 }

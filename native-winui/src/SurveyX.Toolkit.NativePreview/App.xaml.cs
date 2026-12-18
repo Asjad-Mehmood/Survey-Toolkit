@@ -39,6 +39,15 @@ public partial class App : global::Microsoft.UI.Xaml.Application
 
         try
         {
+            if (PreviewBootDiagnostics.Enabled)
+            {
+                if (!WindowsSessionVault.RunSyntheticProbe())
+                {
+                    PreviewBootDiagnostics.Mark("CI.SessionVault:failed");
+                    throw new InvalidOperationException("Synthetic credential-vault probe failed.");
+                }
+                PreviewBootDiagnostics.Mark("CI.SessionVault:passed");
+            }
             PreviewBootDiagnostics.Mark("App.MainWindow:start");
             _window = new MainWindow();
             PreviewBootDiagnostics.Mark("App.MainWindow:created");

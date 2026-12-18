@@ -14,12 +14,18 @@
 
 - Memory-only controller separates identity, verification, signed-out, offline and unverified state. A positive tester permission is valid only within a five-minute monotonic window; refresh removes prior proof immediately. Network and authorization failures never unlock restricted features.
 - Single-flight account actions, explicit verification retry/resend, local-first sign-out, and epoch checks discard late login/permission responses. A remote sign-out failure is reported rather than claiming revocation. No token in UI state.
-- New synthetic race, offline, expiry, refresh and verification tests. No persistence, UI registration, device-poll scheduling or production credential migration yet.
+- Synthetic race, offline, expiry, refresh and verification tests passed in run 50246756110 (102/102 total, zero warnings/errors). Browser device state now enforces a three-second minimum between request starts, a five-minute local challenge lifetime, server denial/expiry, local cancellation and a separate permission check; dedicated tests pending. UI scheduling and actual browser launch are not enabled.
+
+## Windows credential vault
+
+- Current-user DPAPI via the pinned .NET ProtectedData package; encrypted atomic replacement within the distinct preview account folder, bounded read, no plaintext fallback, no stored profile or permission, validated bearer characters, typed failure and explicit clear.
+- Synthetic Windows probe checks round trip, no plaintext in ciphertext, corruption rejection, and clearing only a unique fixture directory. No live credentials or actual account state are read or written by the probe.
+- Adapter remains disconnected from the session controller: remember-me consent, persistent sign-out failure recovery, migration and per-account lifecycle need separate integration tests. DPAPI is not protection against code executing as the same Windows user.
 
 ## Remaining acceptance
 
 - Transport/gateway foundation suite passed: 92/92, no failures, in [run 50246338925](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50246338925). Re-run with the new session tests and validate Windows runtime.
-- Validate session coordination and cancellation tests. Add Windows user-scoped protected credential storage with clear migration/logout rules.
+- Validate device polling and Windows credential-vault probe; integrate opt-in Windows user-scoped storage with clear migration/logout rules.
 - Wire sign-in and account status into the shell only after dedicated testing. Ensure no automatic credential transfer to independent apps; explicit, constrained app-code and handoff flows.
 - Validate browser device polling cadence, expiry and cancellation; test real integration only using dedicated staging accounts. No automatic account creation or email send in CI.
 - Verify interactive Windows flows, offline startup, revoked/expired sessions, safe logout, and recovery. Do not treat network availability or a cached profile as permission.

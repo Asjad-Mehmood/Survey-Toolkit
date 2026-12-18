@@ -56,6 +56,14 @@ try {
         foreach ($assembly in @('SurveyX.Toolkit.Composition.dll','SurveyX.Toolkit.Presentation.dll','SurveyX.Toolkit.Application.dll','SurveyX.Toolkit.Infrastructure.dll','SurveyX.Toolkit.Contracts.dll','SurveyX.Engine.Core.dll')) {
             if (-not (Test-Path -LiteralPath (Join-Path $publish $assembly) -PathType Leaf)) { throw "Missing integrated library: $assembly ($variant)" }
         }
+        # Include resource index evidence in the build manifest; the project target ensures
+        # the exact generated app PRI is copied after publish for unpackaged deployments.
+        $resourceFiles = @(Get-ChildItem -LiteralPath $publish -File -Recurse |
+            Where-Object { $_.Extension -in '.pri','.xbf' } |
+            ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($publish, $_.FullName); bytes=$_.Length } })
+        if (-not ($resourceFiles | Where-Object { $_.path -in @('SurveyX.Toolkit.NativePreview.pri','resources.pri') -and $_.bytes -gt 0 })) {
+            throw "Missing application resource index: $variant"
+        }
         $lock = Join-Path $scratch 'packages.lock.json'
         if (-not (Test-Path -LiteralPath $lock -PathType Leaf)) { throw "Missing NuGet lock evidence: $variant" }
         Copy-Item -LiteralPath $lock -Destination (Join-Path $output "packages-$variant.lock.json")
@@ -65,7 +73,7 @@ try {
         $results += [ordered]@{ mode=$variant; file=(Split-Path $zip -Leaf);
             bytes=(Get-Item -LiteralPath $zip).Length;
             sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant();
-            unpackedBytes=(Get-ChildItem -LiteralPath $publish -Recurse -File | Measure-Object Length -Sum).Sum }
+            unpackedBytes=(Get-ChildItem -LiteralPath $publish -Recurse -File | Measure-Object Length -Sum).Sum; resourceFiles=$resourceFiles }
     }
     if ($CreateInstaller) {
         $nsis = Get-Command makensis.exe -ErrorAction SilentlyContinue
