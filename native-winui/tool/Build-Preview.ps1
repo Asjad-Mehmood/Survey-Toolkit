@@ -1,0 +1,102 @@
+# Requires Windows, PowerShell 7, .NET 10 SDK and a supported WinUI build toolchain.
+# This is an isolated local/CI experiment. It never modifies the legacy toolkit.
+[CmdletBinding()]
+param(
+    [ValidateSet('Both','SelfContained','FrameworkDependent')]
+    [string] $Mode = 'Both',
+    [switch] $CreateInstaller
+)
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'WinUI XAML compilation must run on Windows.' }
+if ($CreateInstaller -and $Mode -eq 'FrameworkDependent') { throw 'Installer requires the self-contained output.' }
+$root = Split-Path $PSScriptRoot -Parent
+$src = Join-Path $root 'src/SurveyX.Toolkit.NativePreview'
+$runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+$output = Join-Path $root "artifacts/$runId"
+New-Item -ItemType Directory -Path $output | Out-Null
+$projectName = 'SurveyX.Toolkit.NativePreview.csproj'
+$variants = if ($Mode -eq 'Both') { @('self-contained','framework-dependent') }
+    elseif ($Mode -eq 'SelfContained') { @('self-contained') } else { @('framework-dependent') }
+$results = @()
+Push-Location $root
+try {
+    $sdkVersion = (& dotnet --version)
+    if ($LASTEXITCODE -ne 0 -or $sdkVersion -notmatch '^10\.0\.') { throw 'Install the .NET 10 SDK.' }
+    & dotnet --info
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet --info failed.' }
+    foreach ($variant in $variants) {
+        $scratch = Join-Path $output "source-$variant"
+        $publish = Join-Path $output "publish-$variant"
+        New-Item -ItemType Directory -Path $scratch | Out-Null
+        # Phase 02 project is deliberately flat. Copy original files only, not bin/obj.
+        Get-ChildItem -LiteralPath $src -File | Copy-Item -Destination $scratch
+        $project = Join-Path $scratch $projectName
+        $selfContained = if ($variant -eq 'self-contained') { 'true' } else { 'false' }
+        $publishArgs = @('publish', $project, '-c', 'Release', '-r', 'win-x64',
+            '--self-contained', $selfContained, '-p:Platform=x64',
+            "-p:WindowsAppSDKSelfContained=$selfContained", '-p:PublishTrimmed=false',
+            '-p:PublishSingleFile=false', '-p:PublishAot=false', '--output', $publish)
+        & dotnet @publishArgs
+        if ($LASTEXITCODE -ne 0) { throw "Publish failed: $variant" }
+        $exe = Join-Path $publish 'SurveyX.Toolkit.NativePreview.exe'
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing executable: $variant" }
+        if (-not (Test-Path -LiteralPath (Join-Path $publish 'SurveyX.Toolkit.NativePreview.dll') -PathType Leaf)) { throw "Missing managed assembly: $variant" }
+        $lock = Join-Path $scratch 'packages.lock.json'
+        if (-not (Test-Path -LiteralPath $lock -PathType Leaf)) { throw "Missing NuGet lock evidence: $variant" }
+        Copy-Item -LiteralPath $lock -Destination (Join-Path $output "packages-$variant.lock.json")
+        $zip = Join-Path $output "SurveyXToolkitNativePreview-win-x64-$variant.zip"
+        [System.IO.Compression.ZipFile]::CreateFromDirectory($publish, $zip,
+            [System.IO.Compression.CompressionLevel]::Optimal, $false)
+        $results += [ordered]@{ mode=$variant; file=(Split-Path $zip -Leaf);
+            bytes=(Get-Item -LiteralPath $zip).Length;
+            sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant();
+            unpackedBytes=(Get-ChildItem -LiteralPath $publish -Recurse -File | Measure-Object Length -Sum).Sum }
+    }
+    if ($CreateInstaller) {
+        $nsis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+        $nsisPath = if ($nsis) { $nsis.Source } else { Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'NSIS/makensis.exe' }
+        if (-not (Test-Path -LiteralPath $nsisPath -PathType Leaf)) { throw 'NSIS is required for -CreateInstaller; install it from the official source.' }
+        $installer = Join-Path $output 'SurveyXToolkitNativePreview-Setup.exe'
+        $payload = Join-Path $output 'publish-self-contained'
+        # Generate an exact uninstall manifest from the known payload, never recursive deletion.
+        $uninstallList = Join-Path $output 'uninstall-files.nsh'
+        $dirs = @(Get-ChildItem -LiteralPath $payload -Directory -Recurse | Sort-Object { $_.FullName.Length } -Descending)
+        $files = @(Get-ChildItem -LiteralPath $payload -File -Recurse)
+        $lines = [System.Collections.Generic.List[string]]::new()
+        foreach ($entry in @($dirs) + @($files)) {
+            if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Reparse point in preview payload.' }
+            $relative = [IO.Path]::GetRelativePath($payload, $entry.FullName)
+            if ($relative -notmatch '^[A-Za-z0-9_. \\-]+$' -or ($relative -split '\\') -contains '..') {
+                throw 'Unexpected path in preview payload.'
+            }
+        }
+        foreach ($entry in @($dirs) + @($files)) {
+            $relative = [IO.Path]::GetRelativePath($payload, $entry.FullName)
+            $lines.Add(('!insertmacro RefuseReparse "$INSTDIR\{0}"' -f $relative))
+        }
+        foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($payload, $file.FullName)
+            $lines.Add(('Delete "$INSTDIR\{0}"' -f $relative))
+        }
+        foreach ($dir in $dirs) {
+            $relative = [IO.Path]::GetRelativePath($payload, $dir.FullName)
+            $lines.Add(('RMDir "$INSTDIR\{0}"' -f $relative))
+        }
+        $lines | Set-Content -LiteralPath $uninstallList -Encoding utf8
+        & $nsisPath "/DPUBLISH_DIR=$payload" "/DOUTPUT_FILE=$installer" "/DUNINSTALL_LIST=$uninstallList" (Join-Path $root 'packaging/preview.nsi')
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Preview installer build failed.' }
+        $results += [ordered]@{ mode='preview-installer'; file=(Split-Path $installer -Leaf);
+            bytes=(Get-Item -LiteralPath $installer).Length;
+            sha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() }
+    }
+    $manifest = [ordered]@{
+        purpose='UNSIGNED INTERNAL COMPATIBILITY PREVIEW ONLY';
+        sdk=$sdkVersion.Trim(); architecture='win-x64'; results=$results
+    }
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $output 'preview-build.json') -Encoding utf8
+    $results | ForEach-Object { '{0}  {1}' -f $_.sha256,$_.file } |
+        Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding utf8
+    Write-Host "Preview artifacts: $output"
+} finally {
+    Pop-Location
+}

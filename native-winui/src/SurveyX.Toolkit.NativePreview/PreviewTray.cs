@@ -1,0 +1,73 @@
+using System.Runtime.InteropServices;
+
+namespace SurveyX.Toolkit.NativePreview;
+
+/// <summary>Opt-in Shell_NotifyIcon compatibility probe only. No startup or background service.</summary>
+internal sealed class PreviewTray : IDisposable
+{
+    private const uint Add = 0, Modify = 1, Delete = 2;
+    private const uint Icon = 0x2, Tip = 0x4, Info = 0x10;
+    private const uint InformationIcon = 1;
+    private const uint Id = 1;
+    private nint _window;
+    private bool _added;
+
+    public bool Show(nint window)
+    {
+        if (_added && !Remove()) return false;
+        _window = window;
+        var data = NewData();
+        data.uFlags = Icon | Tip;
+        data.hIcon = LoadIconW(0, (nint)32512); // shared system application icon
+        if (window == 0 || data.hIcon == 0 || !Shell_NotifyIconW(Add, ref data)) return false;
+        _added = true;
+        data.uFlags = Info;
+        data.szInfoTitle = "SurveyX Native Preview";
+        data.szInfo = "The Windows notification area compatibility test is active.";
+        data.dwInfoFlags = InformationIcon;
+        _ = Shell_NotifyIconW(Modify, ref data); // notification may be suppressed by Windows policy
+        return true;
+    }
+
+    public bool Remove()
+    {
+        if (!_added) return true;
+        var data = NewData();
+        if (!Shell_NotifyIconW(Delete, ref data)) return false;
+        _added = false;
+        return true;
+    }
+
+    private NotifyIconData NewData() => new()
+    {
+        cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
+        hWnd = _window, uID = Id, szTip = "SurveyX Toolkit Native Preview",
+        szInfo = "", szInfoTitle = ""
+    };
+
+    public void Dispose() => _ = Remove();
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NotifyIconData
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uID, uFlags, uCallbackMessage;
+        public nint hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+        public uint dwState, dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public nint hBalloonIcon;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Shell_NotifyIconW(uint message, ref NotifyIconData data);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern nint LoadIconW(nint instance, nint name);
+}
