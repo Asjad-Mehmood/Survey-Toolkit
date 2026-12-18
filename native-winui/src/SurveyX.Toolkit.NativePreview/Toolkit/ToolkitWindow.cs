@@ -64,6 +64,13 @@ internal sealed partial class ToolkitWindow : Window
             catch (Exception) { }
         }
         _t = new ToolkitTheme(_store.Read(ThemeKey) == "dark");
+        // Inter for every control's text too (text boxes, menus, dialogs), as in the Flutter Toolkit
+        try
+        {
+            Microsoft.UI.Xaml.Application.Current.Resources["ContentControlThemeFontFamily"] = ToolkitTheme.Text;
+            Microsoft.UI.Xaml.Application.Current.Resources["SymbolThemeFontFamily"] = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        }
+        catch (Exception) { }
         var places = Places.FromEnvironment();
         var host = new WindowsToolHost();
         IToolkitApi api;
@@ -259,7 +266,7 @@ internal sealed partial class ToolkitWindow : Window
     {
         var s = new ScrollViewer
         {
-            Content = new Border { Padding = new Thickness(_width < 900 ? 16 : 28, 4, _width < 900 ? 16 : 28, 28), Child = content },
+            Content = new Border { Padding = new Thickness(_width < 900 ? 16 : 28, 4, _width < 900 ? 16 : 28, 32), Child = content },
             HorizontalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
@@ -270,68 +277,94 @@ internal sealed partial class ToolkitWindow : Window
         return s;
     }
 
-    private bool SidebarOpen => _store.Read(SidebarKey) != "small" || _width < 0;
+    private bool SidebarOpen => _store.Read(SidebarKey) != "small";
 
+    /// <summary>The sidebar's width: 248 with names, 64 with icons only (a narrow window, or chosen in Settings).</summary>
+    private bool SidebarWide => _width >= 900 && SidebarOpen;
+    private double SidebarWidth => SidebarWide ? 248 : 64;
+
+    /// <summary>The sidebar, as in the Flutter Toolkit (workspace_shell.dart): the logo and name in a 48 px header,
+    /// Home, the apps, then Help, Settings and the account at the foot.</summary>
     private UIElement Sidebar()
     {
-        bool wide = _width >= 900 && SidebarOpen;
-        var stack = new StackPanel { Spacing = 2 };
-        // the logo and name
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(wide ? 16 : 0, 16, 0, 18), HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center };
-        brand.Children.Add(new Image { Source = Logo(), Width = 28, Height = 28 });
-        if (wide) brand.Children.Add(Ui.Text("Survey Toolkit", 15, _t.Ink, FontWeights.Bold));
-        stack.Children.Add(brand);
-        stack.Children.Add(NavItem("home", "Home", null, "\uE80F", wide));
-        if (wide) stack.Children.Add(new Border { Padding = new Thickness(20, 14, 0, 6), Child = Ui.Text("Apps", 12, _t.Muted, FontWeights.SemiBold) });
-        else stack.Children.Add(new Border { Height = 10 });
-        foreach (var (id, name) in Apps) stack.Children.Add(NavItem(id, name, id, null, wide));
+        bool wide = SidebarWide;
+        var head = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10, Height = 48, Padding = new Thickness(wide ? 16 : 0, 0, 0, 0),
+            HorizontalAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+        };
+        var logo = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center, Child = new Image { Source = Logo(), Width = 26, Height = 26 } };
+        head.Children.Add(logo);
+        if (wide)
+        {
+            var name = Ui.Text("Survey Toolkit", 14, _t.Ink, FontWeights.Bold);
+            name.CharacterSpacing = -14;
+            name.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(name);
+        }
 
-        var bottom = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 0, 10) };
-        bottom.Children.Add(new Border { Height = 1, Background = B(_t.Line), Margin = new Thickness(0, 0, 0, 8) });
-        bottom.Children.Add(NavItem("settings", "Settings", null, "\uE713", wide));
+        var list = new StackPanel { Padding = new Thickness(0, 8, 0, 8) };
+        list.Children.Add(NavItem("home", "Home", null, "\uE80F", wide));
+        if (wide) list.Children.Add(new Border { Padding = new Thickness(20, 14, 16, 6), Child = Ui.Text("Apps", 11.5, _t.Muted, FontWeights.SemiBold) });
+        else list.Children.Add(new Border { Height = 8 });
+        foreach (var (id, name) in Apps) list.Children.Add(NavItem(id, name, id, null, wide));
+
+        var bottom = new StackPanel { Padding = new Thickness(0, 6, 0, 6), BorderBrush = B(_t.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
         bottom.Children.Add(NavItem("help", "Help", null, "\uE897", wide));
+        bottom.Children.Add(NavItem("settings", "Settings", null, "\uE713", wide));
         bottom.Children.Add(AccountTile(wide));
 
-        var g = new Grid { Width = wide ? 240 : 72, Background = B(_t.Card), BorderBrush = B(_t.Line), BorderThickness = new Thickness(0, 0, 1, 0) };
+        var g = new Grid { Width = wide ? 248 : 64, Background = B(_t.Card), BorderBrush = B(_t.Line), BorderThickness = new Thickness(0, 0, 1, 0) };
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        g.Children.Add(head);
+        var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetRow(scroll, 1);
         g.Children.Add(scroll);
-        Grid.SetRow(bottom, 1);
+        Grid.SetRow(bottom, 2);
         g.Children.Add(bottom);
         return g;
     }
 
+    /// <summary>One line of the sidebar: a quiet hover, and a bar and tint on the page that is showing.</summary>
     private Button NavItem(string route, string name, string? toolId, string? glyph, bool wide)
     {
         bool on = _route == route;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        // the bar on the left of the page that is showing, as in Windows 11
+        if (wide) row.Children.Add(new Border { Width = 3, Height = on ? 16 : 0, CornerRadius = new CornerRadius(2), Background = B(_t.Highlight), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center });
         if (toolId is not null) row.Children.Add(Ui.IconTile(_t, toolId, 26));
-        else row.Children.Add(new Border { Width = 26, Height = 26, Child = new FontIcon { Glyph = glyph!, FontFamily = ToolkitTheme.Icons, FontSize = 16, Foreground = B(on ? _t.Highlight : _t.Ink) } });
-        if (wide) row.Children.Add(Ui.Text(name, 13.5, on ? _t.Highlight : _t.Ink, on ? FontWeights.SemiBold : FontWeights.Normal));
-        var content = new Grid();
-        content.Children.Add(row);
-        if (on) content.Children.Add(new Border { Width = 3, Height = 18, CornerRadius = new CornerRadius(2), Background = B(_t.Highlight), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-10, 0, 0, 0) });
+        else row.Children.Add(new Border { Width = 26, Height = 26, Child = Ui.Glyph(glyph!, 20, on ? _t.Highlight : _t.Muted) });
+        if (wide)
+        {
+            var text = Ui.Text(name, 13.5, on ? _t.Highlight : _t.Ink, on ? FontWeights.SemiBold : FontWeights.Medium);
+            text.Margin = new Thickness(10, 0, 0, 0);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+        }
         var b = new Button
         {
-            Content = content,
+            Content = row,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center,
             Background = B(on ? _t.Selected : Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(wide ? 12 : 0, 8, 8, 8),
-            Margin = new Thickness(8, 0, 8, 0),
-            MinHeight = 40,
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(0),
+            Margin = new Thickness(8, 1, 8, 1),
+            MinHeight = 42,
         };
-        b.Resources["ButtonBackgroundPointerOver"] = B(on ? _t.Selected : _t.CardSoft);
-        b.Resources["ButtonBackgroundPressed"] = B(_t.Selected);
+        b.Resources["ButtonBackground"] = B(on ? _t.Selected : Microsoft.UI.Colors.Transparent);
+        b.Resources["ButtonBackgroundPointerOver"] = B(on ? _t.Selected : Blend(_t.Card, _t.Ink, 0.05));
+        b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
         ToolTipService.SetToolTip(b, name);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, name);
         b.Click += (_, _) => Navigate(route);
         return b;
     }
 
+    /// <summary>Who is signed in, at the foot of the sidebar (or Sign in).</summary>
     private UIElement AccountTile(bool wide)
     {
         var view = _account.Controller?.View;
@@ -339,31 +372,36 @@ internal sealed partial class ToolkitWindow : Window
         string name = signedIn ? view!.Identity!.Name : "Sign in";
         string sub = signedIn ? view!.Identity!.Email : "Your SurveyX Digital account";
         string initial = signedIn && name.Length > 0 ? name[..1].ToUpperInvariant() : "?";
-        var row = new Grid { ColumnSpacing = 10 };
+        var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(wide ? 10 : 0, 4, wide ? 6 : 0, 4) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new Border
         {
-            Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = B(_t.CardSoft),
+            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = B(WithAlpha(_t.Action, 0.14)), VerticalAlignment = VerticalAlignment.Center,
             Child = signedIn
-                ? new TextBlock { Text = initial, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = B(_t.Ink), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                : Ui.Glyph("\uE77B", 14, _t.Muted),
+                ? new TextBlock { Text = initial, FontSize = 11.5, FontWeight = FontWeights.SemiBold, FontFamily = Font(FontWeights.SemiBold), Foreground = B(_t.Action), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                : Ui.Glyph("\uE77B", 15, _t.Action),
         });
         if (wide)
         {
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(Ui.Text(name, 13, _t.Ink, FontWeights.SemiBold));
+            text.Children.Add(Ui.Text(name, 12.5, _t.Ink, FontWeights.SemiBold));
             text.Children.Add(Ui.Text(sub, 11.5, _t.Muted));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
+            var unfold = Ui.Glyph(ToolkitTheme.UnfoldMore, 16, _t.Muted);
+            Grid.SetColumn(unfold, 2);
+            row.Children.Add(unfold);
         }
         var b = new Button
         {
             Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
             Background = B(_route == "account" ? _t.Selected : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(8, 4, 8, 0),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(0), Margin = new Thickness(8, 1, 8, 1), MinHeight = 42,
         };
-        b.Resources["ButtonBackgroundPointerOver"] = B(_t.CardSoft);
+        b.Resources["ButtonBackgroundPointerOver"] = B(Blend(_t.Card, _t.Ink, 0.05));
+        b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
         ToolTipService.SetToolTip(b, "Account");
         b.Click += (_, _) => Navigate("account");
         return b;
@@ -371,24 +409,39 @@ internal sealed partial class ToolkitWindow : Window
 
     private static BitmapImage Logo() => new(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "toolkit-logo.png")));
 
+    /// <summary>Home's top bar (tools_screen.dart _TopBar): search, Check for updates, the bell, light or dark.</summary>
     private UIElement TopBar()
     {
-        var g = new Grid { Padding = new Thickness(_width < 900 ? 16 : 28, 16, _width < 900 ? 16 : 28, 16), ColumnSpacing = 12 };
+        bool narrow = _width < 760;
+        var g = new Grid { Padding = new Thickness(_width < 900 ? 16 : 28, 16, 20, 16), ColumnSpacing = 12 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var search = new TextBox
         {
-            PlaceholderText = _width < 900 ? "Search tools…" : "Search tools… (e.g. Excel to KML)",
+            PlaceholderText = narrow ? "Search tools…" : "Search tools… (e.g. Excel to KML)",
             Text = _search,
-            Height = 40,
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(40, 9, 16, 8),
+            FontSize = 13,
+            FontFamily = ToolkitTheme.Text,
+            MinHeight = 38,
+            CornerRadius = new CornerRadius(19),
+            Padding = new Thickness(42, 10, 16, 9),
             Background = B(_t.Card),
             BorderBrush = B(_t.Line),
+            BorderThickness = new Thickness(1),
             VerticalContentAlignment = VerticalAlignment.Center,
-            MaxWidth = 860,
+            MaxWidth = 520,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        search.Resources["TextControlBorderBrushPointerOver"] = B(_t.Line);
+        search.Resources["TextControlBorderBrushFocused"] = B(_t.Highlight);
+        search.Resources["TextControlBackgroundPointerOver"] = B(_t.Card);
+        search.Resources["TextControlBackgroundFocused"] = B(_t.Card);
+        search.Resources["TextControlPlaceholderForeground"] = B(_t.Muted);
+        search.Resources["TextControlPlaceholderForegroundPointerOver"] = B(_t.Muted);
+        search.Resources["TextControlPlaceholderForegroundFocused"] = B(_t.Muted);
+        search.Resources["TextControlForeground"] = B(_t.Ink);
+        search.Resources["TextControlForegroundFocused"] = B(_t.Ink);
+        search.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(1.5);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search tools");
         search.TextChanged += (_, _) =>
         {
@@ -396,18 +449,36 @@ internal sealed partial class ToolkitWindow : Window
             if (_route != "home") { _route = "home"; Render(); FindSearch()?.Focus(FocusState.Programmatic); }
             else RenderPage();
         };
-        var searchHost = new Grid();
+        var searchHost = new Grid { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch };
         searchHost.Children.Add(search);
-        searchHost.Children.Add(new FontIcon { Glyph = "\uE721", FontFamily = ToolkitTheme.Icons, FontSize = 14, Foreground = B(_t.Muted), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(15, 0, 0, 0), IsHitTestVisible = false });
+        var icon = Ui.Glyph("\uE721", 18, _t.Muted);
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.Margin = new Thickness(13, 0, 0, 0);
+        icon.IsHitTestVisible = false;
+        searchHost.Children.Add(icon);
         searchHost.Tag = "search";
-        g.Children.Add(searchHost);
+        var left = new Grid();
+        left.Children.Add(searchHost);
+        searchHost.HorizontalAlignment = HorizontalAlignment.Left;
+        searchHost.Width = double.NaN;
+        left.SizeChanged += (_, e) => searchHost.Width = Math.Min(520, e.NewSize.Width);
+        g.Children.Add(left);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        if (_width >= 900)
-            actions.Children.Add(Ui.Outlined(_t, _model.Busy ? "Checking…" : "Check for updates", "\uE72C", (_, _) => _ = _model.RefreshAsync(_life.Token), enabled: !_model.Busy));
-        else
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        if (_model.Busy)
+            actions.Children.Add(new Border { Padding = new Thickness(12, 0, 12, 0), Child = new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = B(_t.Action) } });
+        else if (narrow)
             actions.Children.Add(Ui.IconButton(_t, "\uE72C", "Check for updates", (_, _) => _ = _model.RefreshAsync(_life.Token)));
-        actions.Children.Add(Bell());
+        else
+        {
+            var check = Ui.Outlined(_t, "Check for updates", null, (_, _) => _ = _model.RefreshAsync(_life.Token));
+            var row = (StackPanel)check.Content;
+            row.Children.Insert(0, Ui.Glyph("\uE72C", 16, _t.Highlight));
+            actions.Children.Add(check);
+        }
+        var bell = Bell();
+        ((FrameworkElement)bell).Margin = new Thickness(6, 0, 0, 0);
+        actions.Children.Add(bell);
         actions.Children.Add(Ui.IconButton(_t, _t.Dark ? "\uE706" : "\uE708", _t.Dark ? "Light mode" : "Dark mode", (_, _) =>
         {
             _t = new ToolkitTheme(!_t.Dark);
@@ -425,34 +496,38 @@ internal sealed partial class ToolkitWindow : Window
         foreach (var row in _main.Children)
             if (row is Grid bar)
                 foreach (var item in bar.Children)
-                    if (item is Grid { Tag: "search" } host)
-                    {
-                        var box = host.Children.OfType<TextBox>().FirstOrDefault();
-                        if (box is not null) box.SelectionStart = box.Text.Length;
-                        return box;
-                    }
+                    if (item is Grid left)
+                        foreach (var inner in left.Children)
+                            if (inner is Grid { Tag: "search" } host)
+                            {
+                                var box = host.Children.OfType<TextBox>().FirstOrDefault();
+                                if (box is not null) box.SelectionStart = box.Text.Length;
+                                return box;
+                            }
         return null;
     }
 
-    /// <summary>The bell: what is new (updates waiting), or "Nothing new."</summary>
+    /// <summary>The bell: what happened lately, with a red dot when updates are waiting.</summary>
     private UIElement Bell()
     {
-        var updates = _model.Tools.Where(t => _model.StateOfTool(t) == ToolState.UpdateAvailable).ToList();
-        var bell = Ui.IconButton(_t, "\uEA8F", "Notifications", (_, _) => { });
-        var flyout = new MenuFlyout();
-        if (updates.Count == 0) flyout.Items.Add(new MenuFlyoutItem { Text = "Nothing new.", IsEnabled = false });
-        foreach (var t in updates)
-        {
-            var item = new MenuFlyoutItem { Text = $"{t.Name}: update to {t.Version}" };
-            item.Click += (_, _) => { _filter = "updates"; Navigate("home"); Render(); };
-            flyout.Items.Add(item);
-        }
+        int updates = _model.CountIn(ToolState.UpdateAvailable);
+        var bell = Ui.IconButton(_t, "\uEA8F", "Notifications", (_, _) => { }, size: 20);
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var panel = new StackPanel { Spacing = 12, Width = 280, Padding = new Thickness(4) };
+        var items = ActivityItems().Take(6).ToList();
+        if (items.Count == 0) panel.Children.Add(Ui.Text("Nothing new.", 13, _t.Muted));
+        foreach (var (name, text, glyph, colour, at) in items) panel.Children.Add(ActivityLine(name, text, glyph, colour, at, compact: true));
+        flyout.Content = panel;
         FlyoutBase.SetAttachedFlyout(bell, flyout);
         bell.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(bell);
-        if (updates.Count == 0) return bell;
+        if (updates == 0) return bell;
         var g = new Grid();
         g.Children.Add(bell);
-        g.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = B(Hex(0xDC2626)), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 7, 0), IsHitTestVisible = false });
+        g.Children.Add(new Border
+        {
+            Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = B(_t.Fall), BorderBrush = B(_t.Background), BorderThickness = new Thickness(1.5),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 6, 0), IsHitTestVisible = false,
+        });
         return g;
     }
 
@@ -465,18 +540,4 @@ internal sealed partial class ToolkitWindow : Window
         if (d < TimeSpan.FromDays(1)) return $"{(int)d.TotalHours} h ago";
         return at.Value.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
     }
-
-    private Color PillFore(ToolState s) => s switch
-    {
-        ToolState.UpdateAvailable => _t.Dark ? _t.Accent : Hex(0x8A5A00),
-        ToolState.UpToDate => _t.Rise,
-        _ => _t.Muted,
-    };
-
-    private Color PillBack(ToolState s) => s switch
-    {
-        ToolState.UpdateAvailable => WithAlpha(_t.Accent, _t.Dark ? 0.18 : 0.16),
-        ToolState.UpToDate => WithAlpha(_t.Rise, _t.Dark ? 0.18 : 0.10),
-        _ => _t.CardSoft,
-    };
 }

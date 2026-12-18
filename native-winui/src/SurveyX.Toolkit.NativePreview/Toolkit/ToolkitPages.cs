@@ -157,7 +157,7 @@ internal sealed partial class ToolkitWindow
         var names = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         nameRow.Children.Add(Ui.Text(Apps.First(a => a.Id == t.Id).Name, 26, _t.Ink, FontWeights.Bold, family: Display));
-        nameRow.Children.Add(Ui.Pill(s.Label(), PillFore(s), PillBack(s), dot: s is ToolState.UpdateAvailable or ToolState.UpToDate));
+        { var tag = Ui.Tag(_t, s.Label(), Dot(s)); tag.VerticalAlignment = VerticalAlignment.Center; nameRow.Children.Add(tag); }
         names.Children.Add(nameRow);
         names.Children.Add(Ui.Text($"{t.Platform} · {VersionLine(t, s)}", 13.5, _t.Muted));
         Grid.SetColumn(names, 1);

@@ -1,0 +1,12 @@
+Fonts shipped with the Survey Toolkit (the same files as the Flutter Survey Toolkit):
+
+Inter (Inter_400Regular, _500Medium, _600SemiBold, _700Bold)
+  Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+  SIL Open Font License, Version 1.1 - https://openfontlicense.org
+
+JetBrains Mono (JetBrainsMono_500Medium, _700Bold)
+  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+  SIL Open Font License, Version 1.1 - https://openfontlicense.org
+
+Material Icons (MaterialIcons-Regular.otf)
+  Copyright Google LLC. Apache License, Version 2.0 - see MaterialIcons-LICENSE.txt

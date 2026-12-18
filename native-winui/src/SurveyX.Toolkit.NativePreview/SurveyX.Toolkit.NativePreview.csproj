@@ -27,6 +27,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Update="Assets/toolkit-logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="Assets/Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../native-core/src/SurveyX.Toolkit.Composition/SurveyX.Toolkit.Composition.csproj" />
