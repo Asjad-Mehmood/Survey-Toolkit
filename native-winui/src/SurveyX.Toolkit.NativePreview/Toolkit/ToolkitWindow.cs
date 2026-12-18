@@ -441,7 +441,8 @@ internal sealed partial class ToolkitWindow : Window
 
     private ScrollViewer Scroll(UIElement content, Thickness? padding = null)
     {
-        if (content is FrameworkElement f && !double.IsInfinity(f.MaxWidth)) f.HorizontalAlignment = HorizontalAlignment.Center;
+        // a page with a greatest width fills the window up to it, then stays centred
+        if (content is FrameworkElement f) f.HorizontalAlignment = HorizontalAlignment.Stretch;
         var s = new ScrollViewer
         {
             Content = new Border { Padding = padding ?? new Thickness(_width < 900 ? 16 : 28, 4, _width < 900 ? 16 : 28, 32), Child = content },
