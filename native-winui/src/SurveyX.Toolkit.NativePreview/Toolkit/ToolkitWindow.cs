@@ -281,7 +281,7 @@ internal sealed partial class ToolkitWindow : Window
         if (NeedsSignIn || (_route == "account" && _sample) || (!_sample && !_restored && _account.Controller is not null))
         {
             _main = null;
-            _root.Children.Add(SignInScreen(checking: !_sample && !_restored));
+            _root.Children.Add(Safe(() => SignInScreen(checking: !_sample && !_restored), "sign-in"));
             return;
         }
         if (_route == "account") _route = "home";
@@ -297,7 +297,23 @@ internal sealed partial class ToolkitWindow : Window
         _main = main;
         bool app = Apps.Any(a => a.Id == _route);
         if (_route == "home") main.Children.Add(TopBar());
-        main.Children.Add(PageElement(app));
+        main.Children.Add(Safe(() => PageElement(app), _route));
+    }
+
+    /// <summary>Draws a page; if drawing it fails, says so on the page instead of closing the Toolkit.</summary>
+    private FrameworkElement Safe(Func<UIElement> make, string what)
+    {
+        try { return (FrameworkElement)make(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            PreviewBootDiagnostics.Mark("Render " + what, e);
+            var box = Ui.Notice(_t, "This page could not be shown. Report a problem from Help, and the Toolkit's version will be sent with it.", warn: true);
+            box.Margin = new Thickness(28);
+            box.VerticalAlignment = VerticalAlignment.Top;
+            box.Tag = "page";
+            Grid.SetRow(box, 1);
+            return box;
+        }
     }
 
     /// <summary>The page under the top bar; typing in search redraws only this, so the search box keeps its cursor.</summary>

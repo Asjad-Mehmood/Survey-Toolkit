@@ -64,7 +64,11 @@ try {
             [void][CaptureWin]::SetForegroundWindow($hwnd)
             Start-Sleep -Seconds 3
             $p.Refresh()
-            if ($p.HasExited) { throw "Preview exited during capture of $route." }
+            if ($p.HasExited) {
+                $trace = Join-Path $env:LOCALAPPDATA 'SurveyX Digital\Toolkit Native Preview\Data\ci-launch-trace.txt'
+                if (Test-Path -LiteralPath $trace) { Get-Content -LiteralPath $trace -Tail 8 | ForEach-Object { Write-Host "trace: $_" } }
+                throw "Preview exited during capture of $route."
+            }
             $rect = [CaptureWin+RECT]::new()
             if ([CaptureWin]::DwmGetWindowAttribute($hwnd,9,[ref]$rect,16) -ne 0) {
                 if (-not [CaptureWin]::GetWindowRect($hwnd,[ref]$rect)) { throw 'Window bounds unavailable.' }
