@@ -1,0 +1,55 @@
+# CI-only noninteractive launch probe. Never installs, signs in, changes preferences or accesses user files.
+[CmdletBinding()]
+param([int] $TimeoutSeconds = 25)
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'Windows is required.' }
+$root = Split-Path $PSScriptRoot -Parent
+$run = Get-ChildItem -LiteralPath (Join-Path $root 'artifacts') -Directory |
+    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+if (-not $run) { throw 'Missing build output.' }
+$folder = Join-Path $run.FullName 'publish-self-contained'
+$exe = Join-Path $folder 'SurveyX.Toolkit.NativePreview.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing self-contained executable.' }
+$evidence = [ordered]@{
+    purpose = 'Automated process and top-level window probe, not interactive UI or performance certification'
+    status = 'not-run'
+    windowTitle = $null
+    elapsedMs = $null
+    reason = $null
+}
+$p = $null
+$watch = [Diagnostics.Stopwatch]::StartNew()
+try {
+    $p = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru
+    while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        $p.Refresh()
+        if ($p.HasExited) {
+            $evidence.status = 'failed'
+            $evidence.reason = "Process exited before window appeared (exit $($p.ExitCode))."
+            break
+        }
+        if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'SurveyX Toolkit*') {
+            $evidence.status = 'window-observed'
+            $evidence.windowTitle = $p.MainWindowTitle
+            break
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($evidence.status -eq 'not-run') {
+        $evidence.status = 'unverified'
+        $evidence.reason = 'No visible top-level preview window in the runner desktop session within the observation bound.'
+    }
+} catch {
+    $evidence.status = 'failed'
+    $evidence.reason = "Launch probe failed ($($_.Exception.GetType().Name))."
+} finally {
+    $evidence.elapsedMs = [math]::Round($watch.Elapsed.TotalMilliseconds)
+    if ($p -and -not $p.HasExited) {
+        # Only terminate the exact child process started by this probe.
+        [void]$p.CloseMainWindow()
+        if (-not $p.WaitForExit(5000)) { $p.Kill(); $p.WaitForExit() }
+    }
+    $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run.FullName 'launch-smoke.json') -Encoding utf8
+}
+Write-Host ($evidence | ConvertTo-Json -Compress)
+if ($evidence.status -eq 'failed') { throw $evidence.reason }

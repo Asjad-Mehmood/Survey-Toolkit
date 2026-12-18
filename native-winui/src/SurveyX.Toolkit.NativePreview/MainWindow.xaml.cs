@@ -1,126 +1,194 @@
-using System.Runtime.InteropServices;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Web.WebView2.Core;
-using Windows.Storage.Pickers;
-using WinRT.Interop;
+using Microsoft.UI.Xaml.Input;
+using SurveyX.Toolkit.Application;
+using SurveyX.Toolkit.Composition;
+using SurveyX.Toolkit.Contracts;
+using SurveyX.Toolkit.Presentation;
 
 namespace SurveyX.Toolkit.NativePreview;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly PreviewTray _tray = new();
-    private WebView2? _browser;
+    private readonly WorkspaceNavigation _navigation = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly ServiceProvider _services;
+    private readonly HomeViewModel _home;
+    private readonly Dictionary<string, TabViewItem> _tabs = new(StringComparer.Ordinal);
+    private ToolkitSettings _settings = ToolkitSettings.Default;
+    private bool _syncing;
     private bool _closed;
+    private bool _refreshing;
+    private TextBlock? _catalogStatus;
 
     public MainWindow()
     {
         InitializeComponent();
-        Closed += HandleClosed;
-        ShowEnvironment();
+        _services = PreviewComposition.Build(TextWriter.Null);
+        _home = _services.GetRequiredService<HomeViewModel>();
+        _settings = PreviewUiPreferences.Load();
+        ApplySettings();
+        Closed += WindowClosed;
+        ShellRoot.SizeChanged += (_, args) =>
+            BrandText.Visibility = args.NewSize.Width < 640 ? Visibility.Collapsed : Visibility.Visible;
+        SyncTabs();
+        _ = RefreshCatalogAsync();
     }
 
-    private void ShowEnvironment()
+    private void OpenRoute(string id)
     {
-        var framework = RuntimeInformation.FrameworkDescription;
-        EnvironmentStatus.Text = $"{framework}\nArchitecture: {RuntimeInformation.ProcessArchitecture}\nWindows: {Environment.OSVersion.Version}\nIsolated native preview";
+        if (_closed) return;
+        if (!_navigation.Open(id))
+        {
+            StatusText.Text = "Open-tab limit reached (8). Close another tab first.";
+            return;
+        }
+        StatusText.Text = "Offline preview · no account connected";
+        SyncTabs();
     }
 
-    private void CheckEnvironment_Click(object sender, RoutedEventArgs e) => ShowEnvironment();
-
-    private async void PickFile_Click(object sender, RoutedEventArgs e)
+    private void SyncTabs()
     {
-        if (sender is Button button) button.IsEnabled = false;
+        _syncing = true;
         try
         {
-            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-            picker.FileTypeFilter.Add(".csv");
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-            var file = await picker.PickSingleFileAsync();
-            if (!_closed) FileStatus.Text = file is null ? "Selection cancelled" : $"Selected: {file.Name}";
-        }
-        catch (Exception ex)
-        {
-            if (!_closed) FileStatus.Text = $"Picker unavailable ({ex.GetType().Name}).";
-        }
-        finally
-        {
-            if (!_closed && sender is Button source) source.IsEnabled = true;
-        }
-    }
-
-    private async void InitializeBrowser_Click(object sender, RoutedEventArgs e)
-    {
-        BrowserButton.IsEnabled = false;
-        BrowserStatus.Text = "Initializing isolated WebView2...";
-        WebView2? browser = null;
-        try
-        {
-            Directory.CreateDirectory(PreviewPaths.BrowserProfile);
-            browser = new WebView2 { Height = 180 };
-            _browser = browser;
-            BrowserHost.Children.Add(browser);
-            var env = await CoreWebView2Environment.CreateWithOptionsAsync(null, PreviewPaths.BrowserProfile, new CoreWebView2EnvironmentOptions());
-            if (_closed) return;
-            await browser.EnsureCoreWebView2Async(env);
-            if (_closed) return;
-            var core = browser.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
-            core.Settings.IsScriptEnabled = false;
-            core.Settings.AreDefaultScriptDialogsEnabled = false;
-            core.NavigationStarting += (_, args) =>
+            var open = _navigation.OpenTabs;
+            foreach (var id in _tabs.Keys.Where(id => !open.Contains(id)).ToArray())
             {
-                if (args.Uri != "about:blank") args.Cancel = true;
-            };
-            core.NewWindowRequested += (_, args) => args.Handled = true;
-            core.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (_, args) => args.Cancel = true;
-            core.NavigationCompleted += (_, args) =>
-            {
-                if (!_closed)
-                    BrowserStatus.Text = args.IsSuccess
-                        ? $"Offline sample loaded · WebView2 {env.BrowserVersionString}"
-                        : $"Navigation failed ({args.WebErrorStatus}).";
-            };
-            core.NavigateToString("""
-                <!doctype html><html lang="en"><meta charset="utf-8">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
-                <style>body{background:#F3F7FA;color:#19334D;font:16px Segoe UI,sans-serif;padding:20px}h2{font-size:20px}</style>
-                <h2>SurveyX offline test</h2><p>WebView2 is displaying local HTML.</p></html>
-                """);
-        }
-        catch (Exception ex)
-        {
-            if (!_closed)
-            {
-                BrowserStatus.Text = $"WebView2 unavailable ({ex.GetType().Name}). Install or repair the official WebView2 runtime and retry.";
-                if (browser is not null)
-                {
-                    BrowserHost.Children.Remove(browser);
-                    browser.Close();
-                }
-                _browser = null;
-                BrowserButton.IsEnabled = true;
+                var old = _tabs[id];
+                if (old.Content is IDisposable disposable) disposable.Dispose();
+                old.Content = null;
+                WorkspaceTabs.TabItems.Remove(old);
+                _tabs.Remove(id);
+                if (id == WorkspaceRoutes.Jobs) DetachJobControls();
             }
+            foreach (var id in open)
+            {
+                if (_tabs.ContainsKey(id)) continue;
+                var route = WorkspaceRoutes.Find(id)!;
+                var tab = new TabViewItem
+                {
+                    Tag = route.Id,
+                    Header = route.Title,
+                    IsClosable = id != WorkspaceRoutes.Home,
+                    Content = CreateView(route)
+                };
+                _tabs.Add(id, tab);
+                WorkspaceTabs.TabItems.Add(tab);
+            }
+            WorkspaceTabs.SelectedItem = _tabs[_navigation.Active];
+            var selectedNavigation = _navigation.Active.StartsWith("tools/", StringComparison.Ordinal)
+                ? WorkspaceRoutes.Tools : _navigation.Active;
+            Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems)
+                .OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag as string == selectedNavigation);
+            Breadcrumb.Text = WorkspaceRoutes.Find(_navigation.Active)!.Title;
+            BackButton.IsEnabled = _navigation.CanGoBack;
+            ForwardButton.IsEnabled = _navigation.CanGoForward;
         }
+        finally { _syncing = false; }
     }
 
-    private void TestTray_Click(object sender, RoutedEventArgs e)
+    private void Navigation_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        TrayStatus.Text = _tray.Show(WindowNative.GetWindowHandle(this))
-            ? "Preview tray icon added. Notification requested; Windows may suppress it."
-            : "Windows did not accept the preview tray icon.";
+        if (!_syncing && args.InvokedItemContainer?.Tag is string id) OpenRoute(id);
     }
 
-    private void RemoveTray_Click(object sender, RoutedEventArgs e) =>
-        TrayStatus.Text = _tray.Remove() ? "Preview icon removed." : "Windows could not remove the preview icon.";
-
-    private void HandleClosed(object sender, WindowEventArgs e)
+    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_syncing && WorkspaceTabs.SelectedItem is TabViewItem item && item.Tag is string id)
+            OpenRoute(id);
+    }
+
+    private void Tabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
+    {
+        if (args.Tab.Tag is string id && _navigation.Close(id)) SyncTabs();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) { if (_navigation.Back()) SyncTabs(); }
+    private void Forward_Click(object sender, RoutedEventArgs e) { if (_navigation.Forward()) SyncTabs(); }
+    private void OpenJobs_Click(object sender, RoutedEventArgs e) => OpenRoute(WorkspaceRoutes.Jobs);
+
+    private void GlobalSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+            sender.ItemsSource = WorkspaceRoutes.Search(sender.Text).Select(r => r.Title).Take(8).ToArray();
+    }
+
+    private void GlobalSearch_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var route = args.ChosenSuggestion is string title
+            ? WorkspaceRoutes.All.FirstOrDefault(r => r.Title == title)
+            : WorkspaceRoutes.Search(args.QueryText).FirstOrDefault();
+        if (route is null)
+        {
+            StatusText.Text = "No matching tool or command.";
+            return;
+        }
+        OpenRoute(route.Id);
+        sender.Text = "";
+        sender.ItemsSource = Array.Empty<string>();
+    }
+
+    private void SearchShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    { GlobalSearch.Focus(FocusState.Keyboard); args.Handled = true; }
+
+    private void CloseTabShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    { if (_navigation.Close(_navigation.Active)) SyncTabs(); args.Handled = true; }
+
+    private void JobsShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    { OpenRoute(WorkspaceRoutes.Jobs); args.Handled = true; }
+
+    private void BackShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    { if (_navigation.Back()) SyncTabs(); args.Handled = true; }
+
+    private void ForwardShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    { if (_navigation.Forward()) SyncTabs(); args.Handled = true; }
+
+    private async Task RefreshCatalogAsync()
+    {
+        if (_refreshing || _closed) return;
+        _refreshing = true;
+        if (_catalogStatus is not null) _catalogStatus.Text = "Checking preview catalog…";
+        try
+        {
+            await _home.RefreshAsync(_lifetime.Token);
+            if (!_closed && _catalogStatus is not null)
+                _catalogStatus.Text = _home.Error ?? $"{_home.Modules.Length} tools · availability not checked";
+        }
+        catch (OperationCanceledException) { }
+        finally { _refreshing = false; }
+    }
+
+    private void ApplySettings()
+    {
+        ShellRoot.RequestedTheme = _settings.Theme switch
+        {
+            ThemePreference.Light => ElementTheme.Light,
+            ThemePreference.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
+        Navigation.PaneDisplayMode = _settings.CompactNavigation
+            ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Auto;
+        if (_settings.CompactNavigation) Navigation.IsPaneOpen = false;
+    }
+
+    private void UpdateSettings(ToolkitSettings settings)
+    {
+        _settings = settings;
+        ApplySettings();
+        StatusText.Text = PreviewUiPreferences.Save(settings)
+            ? "Preview preferences saved locally." : "Preferences apply now; local save was unavailable.";
+    }
+
+    private void WindowClosed(object sender, WindowEventArgs args)
+    {
+        if (_closed) return;
         _closed = true;
-        _tray.Dispose();
-        _browser?.Close();
-        _browser = null;
+        _lifetime.Cancel();
+        foreach (var item in _tabs.Values)
+            if (item.Content is IDisposable disposable) disposable.Dispose();
+        _services.Dispose();
+        _lifetime.Dispose();
     }
 }

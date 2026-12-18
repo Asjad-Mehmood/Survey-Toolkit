@@ -6,11 +6,16 @@ on:
     branches: [winui-next]
     paths:
       - "native-winui/**"
+      - "native-core/src/**"
+      - "native-core/Directory.Build.props"
       - ".github/workflows/winui-compatibility.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
 concurrency:
   group: winui-preview-${{ github.ref }}
@@ -32,6 +37,10 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Build isolated self-contained and framework-dependent preview
         run: ./tool/Build-Preview.ps1 -Mode Both
+      - name: Probe native preview launch in Windows runner
+        id: launch_probe
+        continue-on-error: true
+        run: ./tool/Test-PreviewLaunch.ps1
       - name: Upload preview build evidence
         uses: actions/upload-artifact@v4
         with:
@@ -39,6 +48,7 @@ jobs:
           path: |
             native-winui/artifacts/*/preview-build.json
             native-winui/artifacts/*/SHA256SUMS.txt
+            native-winui/artifacts/*/launch-smoke.json
             native-winui/artifacts/*/packages-*.lock.json
           if-no-files-found: error
           retention-days: 7

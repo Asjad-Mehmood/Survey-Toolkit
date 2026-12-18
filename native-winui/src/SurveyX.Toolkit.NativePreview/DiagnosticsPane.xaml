@@ -1,0 +1,54 @@
+<UserControl
+    x:Class="SurveyX.Toolkit.NativePreview.DiagnosticsPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:automation="using:Microsoft.UI.Xaml.Automation"
+>
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="1080" Padding="32,28,32,32" Spacing="24">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Diagnostics" Style="{StaticResource TitleTextBlockStyle}"/>
+                    <TextBlock Text="Isolated Windows compatibility checks. No account, installation or production settings are accessed." TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Spacing="12">
+                    <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Environment" FontWeight="SemiBold" FontSize="18" />
+                            <TextBlock x:Name="EnvironmentStatus" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite" />
+                            <Button Content="Check environment" Click="CheckEnvironment_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Native file picker" FontWeight="SemiBold" FontSize="18"/>
+                            <TextBlock Text="Choose a synthetic CSV. Only its file name is displayed." TextWrapping="Wrap"/>
+                            <Button Content="Choose a CSV" Click="PickFile_Click"/>
+                            <TextBlock x:Name="FileStatus" Text="No file selected" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Embedded browser compatibility" FontWeight="SemiBold" FontSize="18"/>
+                        <TextBlock Text="Loads an offline sample using a separate preview profile. No account or external website is loaded." TextWrapping="Wrap"/>
+                        <Button x:Name="BrowserButton" Content="Initialize WebView2 test" Click="InitializeBrowser_Click" />
+                        <TextBlock x:Name="BrowserStatus" Text="Not initialized" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
+                        <Grid x:Name="BrowserHost" MinHeight="0" />
+                    </StackPanel>
+                </Border>
+                <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Windows notification area" FontWeight="SemiBold" FontSize="18"/>
+                        <TextBlock Text="Create a temporary preview tray icon and request a test notification. The icon is removed on exit." TextWrapping="Wrap"/>
+                        <StackPanel Spacing="8">
+                            <Button Content="Test tray notification" Click="TestTray_Click"/>
+                            <Button Content="Remove preview icon" Click="RemoveTray_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TrayStatus" Text="Not active" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

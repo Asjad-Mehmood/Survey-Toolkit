@@ -4,56 +4,92 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
     Title="SurveyX Toolkit · Native Preview">
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="1080" Padding="32,28,32,32" Spacing="24">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="SurveyX Digital" FontSize="15" FontWeight="SemiBold" />
-                    <TextBlock Text="Native Toolkit" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                    <TextBlock Text="Windows compatibility preview" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock Text="This isolated test build does not connect to your SurveyX account, install surveying tools, or open production settings." TextWrapping="Wrap" Opacity="0.85" />
+    <Grid x:Name="ShellRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="SearchShortcut_Invoked"/>
+            <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="CloseTabShortcut_Invoked"/>
+            <KeyboardAccelerator Key="J" Modifiers="Control" Invoked="JobsShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BackShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="ForwardShortcut_Invoked"/>
+        </Grid.KeyboardAccelerators>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Padding="16,10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="8">
+                        <TextBlock Text="SX" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+                    </Border>
+                    <StackPanel x:Name="BrandText" VerticalAlignment="Center">
+                        <TextBlock Text="SurveyX Toolkit" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Native preview" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="11"/>
+                    </StackPanel>
                 </StackPanel>
-                <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
-                         Title="Development build" Message="Tool migration and the final workspace interface are not implemented yet." />
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Environment" FontWeight="SemiBold" FontSize="18" />
-                            <TextBlock x:Name="EnvironmentStatus" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite" />
-                            <Button Content="Check environment" Click="CheckEnvironment_Click" />
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="1" Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Native file picker" FontWeight="SemiBold" FontSize="18"/>
-                            <TextBlock Text="Choose a synthetic CSV. Only its file name is displayed." TextWrapping="Wrap"/>
-                            <Button Content="Choose a CSV" Click="PickFile_Click"/>
-                            <TextBlock x:Name="FileStatus" Text="No file selected" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                    </Border>
+                <AutoSuggestBox Grid.Column="1" x:Name="GlobalSearch" PlaceholderText="Search tools and commands (Ctrl+K)"
+                    QueryIcon="Find" MaxWidth="560" MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    TextChanged="GlobalSearch_TextChanged" QuerySubmitted="GlobalSearch_QuerySubmitted"
+                    automation:AutomationProperties.Name="Search tools and commands"/>
+                <Button Grid.Column="2" Click="OpenJobs_Click" ToolTipService.ToolTip="Jobs (Ctrl+J)"
+                        automation:AutomationProperties.Name="Open background jobs">
+                    <SymbolIcon Symbol="Clock"/>
+                </Button>
+            </Grid>
+        </Border>
+        <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Auto" OpenPaneLength="224" CompactPaneLength="48"
+                        IsSettingsVisible="False" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="True"
+                        AlwaysShowHeader="False" ItemInvoked="Navigation_ItemInvoked">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Home" Icon="Home" Tag="home"/>
+                <NavigationViewItem Content="Workspace" Icon="Folder" Tag="workspace"/>
+                <NavigationViewItem Content="Tools" Icon="AllApps" Tag="tools"/>
+                <NavigationViewItem Content="Jobs" Icon="Clock" Tag="jobs"/>
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="Settings" Icon="Setting" Tag="settings"/>
+                <NavigationViewItem Content="Help" Icon="Help" Tag="help"/>
+                <NavigationViewItem Content="Diagnostics" Icon="Repair" Tag="diagnostics"/>
+            </NavigationView.FooterMenuItems>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Padding="12,6" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="BackButton" Click="Back_Click" ToolTipService.ToolTip="Back (Alt+Left)"
+                            automation:AutomationProperties.Name="Back"><SymbolIcon Symbol="Back"/></Button>
+                    <Button Grid.Column="1" x:Name="ForwardButton" Click="Forward_Click" ToolTipService.ToolTip="Forward (Alt+Right)"
+                            automation:AutomationProperties.Name="Forward"><SymbolIcon Symbol="Forward"/></Button>
+                    <TextBlock Grid.Column="2" x:Name="Breadcrumb" VerticalAlignment="Center" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"/>
                 </Grid>
-                <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Embedded browser compatibility" FontWeight="SemiBold" FontSize="18"/>
-                        <TextBlock Text="Loads an offline sample using a separate preview profile. No account or external website is loaded." TextWrapping="Wrap"/>
-                        <Button x:Name="BrowserButton" Content="Initialize WebView2 test" Click="InitializeBrowser_Click" />
-                        <TextBlock x:Name="BrowserStatus" Text="Not initialized" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
-                        <Grid x:Name="BrowserHost" MinHeight="0" />
-                    </StackPanel>
-                </Border>
-                <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Windows notification area" FontWeight="SemiBold" FontSize="18"/>
-                        <TextBlock Text="Create a temporary preview tray icon and request a test notification. The icon is removed on exit." TextWrapping="Wrap"/>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="Test tray notification" Click="TestTray_Click"/>
-                            <Button Content="Remove preview icon" Click="RemoveTray_Click"/>
-                        </StackPanel>
-                        <TextBlock x:Name="TrayStatus" Text="Not active" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                <TabView x:Name="WorkspaceTabs" Grid.Row="1" IsAddTabButtonVisible="False"
+                         CanReorderTabs="False" TabWidthMode="SizeToContent" SelectionChanged="Tabs_SelectionChanged"
+                         TabCloseRequested="Tabs_TabCloseRequested"/>
+            </Grid>
+        </NavigationView>
+        <Border Grid.Row="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                Padding="16,7">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" Text="Offline preview · no account connected" FontSize="12"
+                           TextTrimming="CharacterEllipsis" automation:AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock Grid.Column="1" Text="C# · WinUI 3" FontSize="12"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

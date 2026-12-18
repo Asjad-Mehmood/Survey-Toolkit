@@ -11,6 +11,7 @@ if (-not $IsWindows) { throw 'WinUI XAML compilation must run on Windows.' }
 if ($CreateInstaller -and $Mode -eq 'FrameworkDependent') { throw 'Installer requires the self-contained output.' }
 $root = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $root 'src/SurveyX.Toolkit.NativePreview'
+$core = Join-Path (Split-Path $root -Parent) 'native-core'
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $output = Join-Path $root "artifacts/$runId"
 New-Item -ItemType Directory -Path $output | Out-Null
@@ -25,11 +26,22 @@ try {
     & dotnet --info
     if ($LASTEXITCODE -ne 0) { throw 'dotnet --info failed.' }
     foreach ($variant in $variants) {
-        $scratch = Join-Path $output "source-$variant"
+        $stage = Join-Path $output "source-$variant"
+        $scratch = Join-Path $stage 'native-winui/src/SurveyX.Toolkit.NativePreview'
+        $coreStage = Join-Path $stage 'native-core'
         $publish = Join-Path $output "publish-$variant"
-        New-Item -ItemType Directory -Path $scratch | Out-Null
-        # Phase 02 project is deliberately flat. Copy original files only, not bin/obj.
+        New-Item -ItemType Directory -Path $scratch,$coreStage | Out-Null
+        # Preserve project-reference relative paths in isolated source snapshots.
         Get-ChildItem -LiteralPath $src -File | Copy-Item -Destination $scratch
+        Copy-Item -LiteralPath (Join-Path $root 'NuGet.Config') -Destination (Join-Path $stage 'native-winui/NuGet.Config')
+        Copy-Item -LiteralPath (Join-Path $core 'Directory.Build.props'),(Join-Path $core 'NuGet.Config') -Destination $coreStage
+        foreach ($lib in (Get-ChildItem -LiteralPath (Join-Path $core 'src') -Directory)) {
+            $target = Join-Path $coreStage "src/$($lib.Name)"
+            New-Item -ItemType Directory -Path $target | Out-Null
+            Get-ChildItem -LiteralPath $lib.FullName -File | Where-Object {
+                $_.Extension -in '.cs','.csproj' -or $_.Name -eq 'packages.lock.json'
+            } | Copy-Item -Destination $target
+        }
         $project = Join-Path $scratch $projectName
         $selfContained = if ($variant -eq 'self-contained') { 'true' } else { 'false' }
         $publishArgs = @('publish', $project, '-c', 'Release', '-r', 'win-x64',
@@ -41,6 +53,9 @@ try {
         $exe = Join-Path $publish 'SurveyX.Toolkit.NativePreview.exe'
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing executable: $variant" }
         if (-not (Test-Path -LiteralPath (Join-Path $publish 'SurveyX.Toolkit.NativePreview.dll') -PathType Leaf)) { throw "Missing managed assembly: $variant" }
+        foreach ($assembly in @('SurveyX.Toolkit.Composition.dll','SurveyX.Toolkit.Presentation.dll','SurveyX.Toolkit.Application.dll','SurveyX.Toolkit.Infrastructure.dll','SurveyX.Toolkit.Contracts.dll','SurveyX.Engine.Core.dll')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $assembly) -PathType Leaf)) { throw "Missing integrated library: $assembly ($variant)" }
+        }
         $lock = Join-Path $scratch 'packages.lock.json'
         if (-not (Test-Path -LiteralPath $lock -PathType Leaf)) { throw "Missing NuGet lock evidence: $variant" }
         Copy-Item -LiteralPath $lock -Destination (Join-Path $output "packages-$variant.lock.json")
