@@ -30,7 +30,7 @@ try {
             $evidence.reason = "Process exited before window appeared (exit $($p.ExitCode))."
             break
         }
-        if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'SurveyX Toolkit*') {
+        if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'Survey*Toolkit*') {
             # Observe a stable window, not a briefly created handle before a startup crash.
             Start-Sleep -Seconds 3
             $p.Refresh()
@@ -39,7 +39,7 @@ try {
                 $evidence.reason = "Process exited during window stability observation (exit $($p.ExitCode))."
                 break
             }
-            if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'SurveyX Toolkit*') {
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'Survey*Toolkit*') {
                 $evidence.status = 'window-observed'
                 $evidence.windowTitle = $p.MainWindowTitle
                 break

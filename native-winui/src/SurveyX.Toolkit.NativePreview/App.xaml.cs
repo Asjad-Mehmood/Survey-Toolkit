@@ -69,7 +69,8 @@ public partial class App : global::Microsoft.UI.Xaml.Application
             }
             _activation = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEvent);
             PreviewBootDiagnostics.Mark("App.MainWindow:start");
-            _window = new MainWindow();
+            // the Survey Toolkit window (Toolkit/ToolkitWindow.cs); MainWindow is the earlier preview shell
+            _window = new Toolkit.ToolkitWindow();
             PreviewBootDiagnostics.Mark("App.MainWindow:created");
             // Keep the single-instance lease for the process lifetime. Closing a window may
             // still leave a cooperative worker finishing a SQLite transaction. The OS releases

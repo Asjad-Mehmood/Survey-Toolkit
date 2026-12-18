@@ -36,6 +36,11 @@ try {
         New-Item -ItemType Directory -Path $scratch,$coreStage | Out-Null
         # Preserve project-reference relative paths in isolated source snapshots.
         Get-ChildItem -LiteralPath $src -File | Copy-Item -Destination $scratch
+        # the Survey Toolkit window's code and its images live in subfolders
+        foreach ($sub in @('Toolkit','Assets')) {
+            $from = Join-Path $src $sub
+            if (Test-Path -LiteralPath $from -PathType Container) { Copy-Item -LiteralPath $from -Destination (Join-Path $scratch $sub) -Recurse }
+        }
         Copy-Item -LiteralPath (Join-Path $root 'NuGet.Config') -Destination (Join-Path $stage 'native-winui/NuGet.Config')
         Copy-Item -LiteralPath (Join-Path $core 'Directory.Build.props'),(Join-Path $core 'NuGet.Config') -Destination $coreStage
         foreach ($lib in (Get-ChildItem -LiteralPath (Join-Path $core 'src') -Directory)) {
@@ -56,7 +61,7 @@ try {
         $exe = Join-Path $publish 'SurveyX.Toolkit.NativePreview.exe'
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing executable: $variant" }
         if (-not (Test-Path -LiteralPath (Join-Path $publish 'SurveyX.Toolkit.NativePreview.dll') -PathType Leaf)) { throw "Missing managed assembly: $variant" }
-        foreach ($assembly in @('SurveyX.Toolkit.Composition.dll','SurveyX.Toolkit.Presentation.dll','SurveyX.Toolkit.Application.dll','SurveyX.Toolkit.Infrastructure.dll','SurveyX.Toolkit.Contracts.dll','SurveyX.Engine.Core.dll')) {
+        foreach ($assembly in @('SurveyX.Toolkit.Composition.dll','SurveyX.Toolkit.Presentation.dll','SurveyX.Toolkit.Application.dll','SurveyX.Toolkit.Infrastructure.dll','SurveyX.Toolkit.Contracts.dll','SurveyX.Engine.Core.dll','SurveyX.Toolkit.Tools.dll')) {
             if (-not (Test-Path -LiteralPath (Join-Path $publish $assembly) -PathType Leaf)) { throw "Missing integrated library: $assembly ($variant)" }
         }
         # Include resource index evidence in the build manifest; the project target ensures

@@ -32,14 +32,14 @@ public static class CaptureWin {
 '@
 [void][CaptureWin]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $routes = [ordered]@{
-    'home' = 'SurveyX-Toolkit-Overview'
-    'tools' = 'SurveyX-Toolkit-Tools'
-    'workspace' = 'SurveyX-Toolkit-Workspace'
-    'settings' = 'SurveyX-Toolkit-Settings'
-    'tools/excel-to-kml' = 'SurveyX-Toolkit-WebWorkspace'
-    'tools/roadpro' = 'SurveyX-Toolkit-RoadPro'
-    'account' = 'SurveyX-Toolkit-Account'
-    'jobs' = 'SurveyX-Toolkit-Activity'
+    'home' = 'Survey-Toolkit-Home'
+    'home-dark' = 'Survey-Toolkit-Home-Dark'
+    'updates' = 'Survey-Toolkit-Updates'
+    'tools/roadpro' = 'Survey-Toolkit-RoadPro'
+    'tools/auto-draft' = 'Survey-Toolkit-AutoDrafting'
+    'tools/excel-to-kml' = 'Survey-Toolkit-ExcelToKML'
+    'settings' = 'Survey-Toolkit-Settings'
+    'help' = 'Survey-Toolkit-Help'
 }
 $env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
 try {
