@@ -1,6 +1,6 @@
 # Phase 07 — Tool detection and package manager
 
-**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented. 152 tests passed; both Windows build modes and offline Tools page construction passed. Package execution remains disabled.
+**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented. 152 tests passed; both Windows build modes and offline Tools page construction passed. Release validation, offline cache, streaming download/staging and bounded RoadPro archive inspection implemented; consolidated CI pending. Package execution remains disabled.
 
 ## Audited source contract
 
@@ -47,11 +47,21 @@ Compatibility discrepancy: current website source says RoadPro requires full Aut
 - [Windows CI](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50254163662): both deployment builds, native process/window launch, SQLite recovery and offline Tools page construction passed. The verified evidence ZIP digest is `585991e331c174d233ec4d7a2e43dc5013624aa1a31ebea121143eac468b864c`; launch trace contains `CI.ToolInventoryPane:constructed-offline`. Test/doc-only follow-up did not change Windows code. The probe does not scan real runner installations and does not certify actual tool detection on installed products.
 - [Internal Windows preview](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50254163662/artifacts/17207955939), seven-day retention. No stable release.
 
+## Release and staging increment
+
+- Uses the existing public `/api/toolkit/feed` via the bounded website transport, no bearer token or automatic startup request. Schema 1, generated time and duplicate fields are checked; known IDs have exact numeric versions and a fixed repository + installer filename or RoadPro website ZIP path. Unknown IDs and remote registry/command fields are not trusted. An omitted tool, missing download, unsafe metadata and available package are distinct states.
+- Saves sanitized known release records in a bounded, atomically replaced private cache. Offline/cache results are display-only and cannot stage downloads. Fresh online response is required (received within 1h, generated within 2h); malformed or unavailable response may fall back to the last valid cache. Installed/latest comparison flags ambiguous evidence rather than advising an update.
+- Explicit staging action uses a separate no-cookie/no-redirect HTTP handler, exact trusted initial URLs and at most one manually validated redirect to a constrained GitHub release-asset path or canonical RoadPro website origin. Redirect query is never persisted or logged. Reject encoded path tricks and noncanonical source URLs. Actual CDN redirect shapes and real release assets still need representative Windows verification.
+- 10-minute deadline, cancellation, streaming SHA-256, bounded disk quota, declared/header/observed length checks and progress updates. Installer cap 512 MiB and RoadPro ZIP cap 32 MiB; successful bytes are published only in the isolated preview staging folder as `package.verified`, with a receipt. Failed/cancelled partial files are cleaned when possible. PE header checks are format checks, not signature checks.
+- RoadPro archive inspection allows only RoadPro.lsp, RP_PAVER.pat and README.txt at root or one shared safe folder; rejects duplicate, traversal, extra files, links, reparse points and expansion violations; streams to inert .staged files, never to Autodesk directories.
+- Tools and individual tool tabs show current/cached release status, comparison, check/stage/cancel controls. A staging success is hash integrity only; **no authentic publisher trust or authorization to launch**. No approved signer list/signing manifest is available, so all execution and installation remain disabled.
+- One consolidated CI run covers the existing foundation suite and focused synthetic package tests; no live downloads, install/uninstall or real product scans performed.
+
 ## Remaining implementation and gates
 
 1. Extend explicit manual folder selection and edition/version-aware AutoCAD prerequisites, add installed version verification on representative Windows VMs.
-2. Build validated feed cache with freshness and installed/latest discrepancy states. No dynamic executable names or arbitrary commands.
-3. Implement bounded download state machine, HTTPS origin/path allowlists including manually validated redirects, streaming hash/size, cancellation and staging; signed-manifest/Authenticode verification policy.
-4. Implement bounded archive extraction with path, link, duplicate, compression and total expansion checks; verify known RoadPro package contents.
+2. Verify actual current release-feed compatibility, exact CDN redirects and representative RoadPro archives against the new policy; add explicit staging cleanup/review UX.
+3. Obtain approved publisher identity or signed manifest policy and verify Authenticode/file signatures before enabling execution.
+4. Validate RoadPro version and actual AutoCAD edition prerequisites before installation.
 5. Add constrained install/remove requests only after trusted artifacts and documented fixed arguments, installer coordination with existing Flutter process, busy-process checks, post-install redetection and typed error reporting. Never force-close AutoCAD or another tool.
 6. Pass mocked malicious feed, URL redirect, hash/size, archive, cancellation, busy process, installer exit and version mismatch tests; run actual install/uninstall only in disposable Windows VM. No stable release before verification.

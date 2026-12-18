@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         finally
         {
             _inventoryScanning = false;
-            if (!_closed) RefreshInventoryLabels();
+            if (!_closed) { RefreshInventoryLabels(); RefreshPackageLabels(); }
         }
     }
 }

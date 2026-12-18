@@ -65,7 +65,7 @@ public sealed partial class MainWindow : Window
             PreviewBootDiagnostics.Mark("CI.LocalJobsPane:constructed-offline");
             if (!_navigation.Open(WorkspaceRoutes.Tools)) throw new InvalidOperationException("Tools route unavailable.");
             SyncTabs();
-            if (_inventoryScanning || _inventory.Count != 0) throw new InvalidOperationException("Inventory must be explicit.");
+            if (_inventoryScanning || _inventory.Count != 0 || _releaseSnapshot is not null || _releaseBusy || _packageCancellation is not null) throw new InvalidOperationException("Inventory and releases must be explicit.");
             _navigation.Close(WorkspaceRoutes.Tools);
             SyncTabs();
             PreviewBootDiagnostics.Mark("CI.ToolInventoryPane:constructed-offline");

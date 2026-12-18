@@ -92,14 +92,14 @@ public sealed partial class MainWindow
             Section(Heading("Home"), Secondary("Surveying and civil-engineering workspace")),
             hero,
             Section(Text("Surveying tools", 20, true), _catalogStatus,
-                Action("Refresh catalog", () => _ = RefreshCatalogAsync()), InventoryScanButton(), ToolCards()),
+                Action("Refresh catalog", () => _ = RefreshCatalogAsync()), InventoryScanButton(), ReleaseCheckButton(), PackageStatusLabel(), ToolCards()),
             Card(Section(Text("Calculation engine", 18, true),
                 Secondary("Run a synthetic 100,000-segment calculation using the C# engine and background job scheduler."),
                 Action("Run calculation demo", () => { OpenRoute(WorkspaceRoutes.Jobs); if (_navigation.Active == WorkspaceRoutes.Jobs) _ = RunSampleAsync(); }, true))));
     }
 
     private UIElement ToolsPage() => Page(
-        Section(Heading("Tools"), Secondary("Scan known local installations without running programs. Installs and embedded web apps are not enabled in this preview."), InventoryScanButton()),
+        Section(Heading("Tools"), Secondary("Check installed tools and releases; downloads are staged without installation."), InventoryScanButton(), ReleaseCheckButton(), ReleaseCheckButton(true), PackageStatusLabel()),
         ToolCards());
 
     private UIElement ToolCards()
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
             }, HorizontalAlignment = HorizontalAlignment.Left };
             var content = Section(icon, Text(module.DisplayName, 17, true),
                 Secondary(CapabilityText(module.Capability)),
-                InventoryLabel(module.Id),
+                InventoryLabel(module.Id), ReleaseLabel(module.Id),
                 Action("Open workspace", () => OpenRoute(module.EntryRoute)));
             return Card(content);
         }).ToArray();
@@ -160,6 +160,9 @@ public sealed partial class MainWindow
                 InventoryLabel(module.Id), InventoryScanButton(),
                 Action("View tool catalog", () => OpenRoute(WorkspaceRoutes.Tools)),
                 Action("Compatibility checks", () => OpenRoute(WorkspaceRoutes.Diagnostics)))),
+            Card(Section(Text("Releases and downloads", 18, true), ReleaseLabel(module.Id), ReleaseCheckButton(), ReleaseCheckButton(true),
+                StagePackageButton(module.Id), CancelPackageButton(), PackageStatusLabel(),
+                Secondary("Downloaded bytes remain inert. No package can run or enter the AutoCAD plugin directory."))),
             Card(Section(Text("Documentation", 18, true),
                 new HyperlinkButton { Content = "SurveyX documentation", NavigateUri = new Uri("https://docs.surveyxdigital.com/") })));
     }
