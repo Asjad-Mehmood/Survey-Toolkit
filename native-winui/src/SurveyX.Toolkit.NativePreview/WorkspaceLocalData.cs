@@ -138,7 +138,13 @@ public sealed partial class MainWindow
             else _localMessage = "Local storage unavailable (" + FailureCode(result.Preferences) + "). Original files preserved.";
         }
         catch (Exception) { _localMessage = "Local storage could not be opened. Original files preserved."; }
-        finally { _localBusy = false; RefreshLocalControls(); }
+        finally
+        {
+            _localBusy = false;
+            RefreshLocalControls();
+            UpdateJobControls();
+            if (!_closed) _ = RefreshJobHistoryAsync();
+        }
     }
 
     private void SetLocalVersion(LocalPreferencesVersion version)

@@ -58,6 +58,11 @@ public sealed partial class MainWindow : Window
             _navigation.Close(WorkspaceRoutes.Settings);
             SyncTabs();
             PreviewBootDiagnostics.Mark("CI.LocalSettingsPane:constructed-offline");
+            if (!_navigation.Open(WorkspaceRoutes.Jobs)) throw new InvalidOperationException("Jobs route unavailable.");
+            SyncTabs();
+            _navigation.Close(WorkspaceRoutes.Jobs);
+            SyncTabs();
+            PreviewBootDiagnostics.Mark("CI.LocalJobsPane:constructed-offline");
         }
         _ = RefreshCatalogAsync();
         if (!PreviewBootDiagnostics.Enabled) _ = InitializeLocalDataAsync();

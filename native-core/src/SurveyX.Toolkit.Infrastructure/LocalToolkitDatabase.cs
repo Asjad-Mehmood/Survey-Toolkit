@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -222,6 +223,28 @@ public sealed class LocalToolkitDatabase
     }
 
     public LocalResult<DurableJob> ReadJob(Guid id) => WithConnection(c => ReadJob(c, null, id));
+
+    /// <summary>Bounded history containing no job payloads, paths or survey data.</summary>
+    public LocalResult<ImmutableArray<DurableJob>> ReadRecentJobs(int limit = 20)
+    {
+        if (limit is < 1 or > 50) return Fail<ImmutableArray<DurableJob>>(LocalFailure.InvalidInput);
+        return WithConnection(c =>
+        {
+            var jobs = ImmutableArray.CreateBuilder<DurableJob>();
+            using var cmd = Command(c, null,
+                "SELECT id,kind,state,progress,revision,created_ms,updated_ms FROM durable_job ORDER BY updated_ms DESC, id DESC LIMIT $limit",
+                ("$limit", limit));
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!Guid.TryParseExact(reader.GetString(0), "D", out var id) || id == Guid.Empty)
+                    throw new StoreFault(LocalFailure.Corrupt);
+                jobs.Add(new(id, (DurableJobKind)reader.GetInt32(1), (DurableJobState)reader.GetInt32(2),
+                    reader.GetInt32(3), reader.GetInt64(4), reader.GetInt64(5), reader.GetInt64(6)));
+            }
+            return jobs.ToImmutable();
+        });
+    }
 
     public LocalResult<DurableJob> UpdateJob(Guid id, long expectedRevision, DurableJobState next, int progress)
     {

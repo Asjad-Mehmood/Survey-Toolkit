@@ -18,7 +18,15 @@ internal static class PreviewLocalStorageProbe
                     is not LocalResult<LocalPreferencesVersion>.Success { Value.Revision: 1 } ||
                 db.CreateBackup() is not LocalResult<LocalBackupReceipt>.Success)
                 return false;
+            var jobId = Guid.NewGuid();
+            if (db.CreateJob(jobId, DurableJobKind.Calculation) is not LocalResult<DurableJob>.Success ||
+                db.UpdateJob(jobId, 0, DurableJobState.Running, 25) is not LocalResult<DurableJob>.Success)
+                return false;
             var reopened = new LocalToolkitDatabase(folder);
+            if (reopened.MarkInterruptedJobs() is not LocalResult<int>.Success { Value: 1 } ||
+                reopened.ReadJob(jobId) is not LocalResult<DurableJob>.Success
+                    { Value.State: DurableJobState.Interrupted, Value.Progress: 25 })
+                return false;
             return reopened.ReadPreferences() is LocalResult<LocalPreferencesVersion>.Success
                 { Value.Revision: 1, Value.Preferences.Theme: ThemePreference.Dark };
         }

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using SurveyX.Engine.Core;
 using SurveyX.Toolkit.Application;
+using SurveyX.Toolkit.Contracts;
 
 namespace SurveyX.Toolkit.NativePreview;
 
@@ -16,6 +17,8 @@ public sealed partial class MainWindow
     private ProgressBar? _jobProgress;
     private Button? _jobStart;
     private Button? _jobCancel;
+    private TextBlock? _jobHistory;
+    private bool _refreshingJobHistory, _jobFinalizing;
     private int _progress;
     private string _jobStatus = "No calculation has been run.";
     private sealed record SampleResult(int Segments, double TotalMetres, double ElapsedMs);
@@ -32,11 +35,17 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(_jobProgress, "Calculation progress");
         _jobStart = Action("Run synthetic calculation", () => _ = RunSampleAsync(), true);
         _jobCancel = Action("Cancel calculation", () => _sampleCancellation?.Cancel());
+        _jobHistory = Secondary("Opening recent local job history…");
+        AutomationProperties.SetLiveSetting(_jobHistory, AutomationLiveSetting.Polite);
         UpdateJobControls();
+        _ = RefreshJobHistoryAsync();
         return Page(Section(Heading("Jobs"), Secondary("Background processing · up to two workers, eight admitted jobs")),
             Card(Section(Text("Synthetic distance calculation", 18, true),
                 Secondary("100,000 fixed 3-4-5 triangles. No survey files are used. Timing is a single preview run, not a benchmark."),
-                _jobSummary, _jobProgress, _jobStart, _jobCancel)));
+                _jobSummary, _jobProgress, _jobStart, _jobCancel)),
+            Card(Section(Text("Recent job history", 18, true),
+                Secondary("Status records survive restart. Interrupted jobs are never automatically rerun. Results and survey files are not stored here."),
+                _jobHistory, Action("Refresh history", () => _ = RefreshJobHistoryAsync()))));
     }
 
     private void DetachJobControls()
@@ -45,6 +54,7 @@ public sealed partial class MainWindow
         _jobProgress = null;
         _jobStart = null;
         _jobCancel = null;
+        _jobHistory = null;
     }
 
     private void UpdateJobControls()
@@ -52,13 +62,41 @@ public sealed partial class MainWindow
         if (_closed) return;
         if (_jobSummary is not null) _jobSummary.Text = _jobStatus;
         if (_jobProgress is not null) _jobProgress.Value = _progress;
-        if (_jobStart is not null) _jobStart.IsEnabled = _sampleCancellation is null;
-        if (_jobCancel is not null) _jobCancel.IsEnabled = _sampleCancellation is not null;
+        if (_jobStart is not null) _jobStart.IsEnabled = _sampleCancellation is null && _localDatabase is not null;
+        if (_jobCancel is not null) _jobCancel.IsEnabled = _sampleCancellation is not null && !_jobFinalizing;
+    }
+
+    private async Task RefreshJobHistoryAsync()
+    {
+        if (_closed || _jobHistory is null || _refreshingJobHistory) return;
+        if (_localDatabase is not { } db)
+        {
+            _jobHistory.Text = _localBusy ? "Opening local storage…" : "Local job history unavailable.";
+            return;
+        }
+        _refreshingJobHistory = true;
+        try
+        {
+            var history = await Task.Run(() => db.ReadRecentJobs(20));
+            if (_closed || _jobHistory is null) return;
+            _jobHistory.Text = history is LocalResult<System.Collections.Immutable.ImmutableArray<DurableJob>>.Success ok
+                ? (ok.Value.IsEmpty ? "No recorded jobs." : string.Join("\n", ok.Value.Select(job =>
+                    $"{job.Kind} · {job.State} · {job.Progress}% · {DateTimeOffset.FromUnixTimeMilliseconds(job.UpdatedUnixMs).ToLocalTime():g}")))
+                : "Job history unavailable (" + FailureCode(history) + ").";
+        }
+        catch (Exception) { if (!_closed && _jobHistory is not null) _jobHistory.Text = "Job history unavailable."; }
+        finally { _refreshingJobHistory = false; }
     }
 
     private async Task RunSampleAsync()
     {
         if (_closed || _sampleCancellation is not null) return;
+        if (_localDatabase is not { } db)
+        {
+            _jobStatus = "Persistent job storage must be ready before starting.";
+            UpdateJobControls();
+            return;
+        }
         var source = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _sampleCancellation = source;
         _progress = 0;
@@ -72,8 +110,31 @@ public sealed partial class MainWindow
                 UpdateJobControls();
             }
         }));
+        DurableJob? durable = null;
         try
         {
+            var created = await Task.Run(() => db.CreateJob(Guid.NewGuid(), DurableJobKind.Calculation));
+            if (created is not LocalResult<DurableJob>.Success queued)
+            {
+                if (!_closed) _jobStatus = "Job not started: local history could not be written.";
+                return;
+            }
+            durable = queued.Value;
+            if (_closed || source.IsCancellationRequested)
+            {
+                await Task.Run(() => db.UpdateJob(queued.Value.Id, queued.Value.Revision, DurableJobState.Cancelled, 0));
+                if (!_closed) _jobStatus = "Calculation cancelled before starting.";
+                return;
+            }
+            var started = await Task.Run(() => db.UpdateJob(queued.Value.Id, queued.Value.Revision, DurableJobState.Running, 0));
+            if (started is not LocalResult<DurableJob>.Success running)
+            {
+                await Task.Run(() => db.UpdateJob(queued.Value.Id, queued.Value.Revision, DurableJobState.Cancelled, 0));
+                if (!_closed) _jobStatus = "Job not started: local checkpoint could not be written.";
+                return;
+            }
+            durable = running.Value;
+            if (_closed) return; // Next launch will recover this record.
             var scheduler = _services.GetRequiredService<BoundedJobScheduler>();
             var result = await scheduler.RunAsync((token, report) =>
             {
@@ -93,6 +154,24 @@ public sealed partial class MainWindow
                 return new SampleResult(count, total, watch.Elapsed.TotalMilliseconds);
             }, progress, source.Token);
             if (_closed) return;
+            _jobFinalizing = true;
+            _jobStatus = "Saving final job checkpoint…";
+            UpdateJobControls();
+            var finalState = result.State switch
+            {
+                JobState.Completed => DurableJobState.Completed,
+                JobState.Cancelled => DurableJobState.Cancelled,
+                _ => DurableJobState.Failed
+            };
+            var finalProgress = finalState == DurableJobState.Completed ? 100 : _progress;
+            var recorded = await Task.Run(() => db.UpdateJob(running.Value.Id, running.Value.Revision, finalState, finalProgress));
+            if (_closed) return;
+            if (recorded is not LocalResult<DurableJob>.Success)
+            {
+                _jobStatus = "Calculation ended, but its final checkpoint could not be saved. No result published.";
+                return;
+            }
+            durable = null;
             if (result is JobResult<SampleResult>.Completed completed)
             {
                 _progress = 100;
@@ -108,13 +187,17 @@ public sealed partial class MainWindow
         }
         catch (Exception)
         {
+            if (!_closed && durable is { State: DurableJobState.Running } failed)
+                await Task.Run(() => db.UpdateJob(failed.Id, failed.Revision, DurableJobState.Failed, _progress));
             if (!_closed) _jobStatus = "Calculation could not be completed.";
         }
         finally
         {
             _sampleCancellation = null;
+            _jobFinalizing = false;
             source.Dispose();
             UpdateJobControls();
+            if (!_closed) await RefreshJobHistoryAsync();
         }
     }
 }

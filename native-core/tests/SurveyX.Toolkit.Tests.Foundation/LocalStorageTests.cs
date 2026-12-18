@@ -238,6 +238,26 @@ public sealed class LocalStorageTests : IDisposable
         Error(LocalFailure.InvalidInput, reopened.UpdateJob(one, 2, DurableJobState.Running, 25));
     }
 
+    [Fact]
+    public void RecentJobHistoryIsBoundedAndReflectsRestartRecovery()
+    {
+        var db = Database();
+        var one = Guid.NewGuid();
+        var two = Guid.NewGuid();
+        Ok(db.CreateJob(one, DurableJobKind.Calculation));
+        Ok(db.CreateJob(two, DurableJobKind.Calculation));
+        Ok(db.UpdateJob(one, 0, DurableJobState.Running, 75));
+        Error(LocalFailure.InvalidInput, db.ReadRecentJobs(0));
+        Error(LocalFailure.InvalidInput, db.ReadRecentJobs(51));
+        Assert.Single(Ok(db.ReadRecentJobs(1)));
+        var reopened = new LocalToolkitDatabase(Root);
+        Ok(reopened.MarkInterruptedJobs());
+        var history = Ok(reopened.ReadRecentJobs());
+        Assert.Equal(2, history.Length);
+        Assert.All(history, job => Assert.Equal(DurableJobState.Interrupted, job.State));
+        Assert.Equal(75, history.Single(job => job.Id == one).Progress);
+    }
+
     private static SqliteConnection Raw(string path)
     {
         var result = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());

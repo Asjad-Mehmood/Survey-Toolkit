@@ -57,12 +57,9 @@ public partial class App : global::Microsoft.UI.Xaml.Application
             PreviewBootDiagnostics.Mark("App.MainWindow:start");
             _window = new MainWindow();
             PreviewBootDiagnostics.Mark("App.MainWindow:created");
-            _window.Closed += (_, _) =>
-            {
-                _instance?.ReleaseMutex();
-                _instance?.Dispose();
-                _instance = null;
-            };
+            // Keep the single-instance lease for the process lifetime. Closing a window may
+            // still leave a cooperative worker finishing a SQLite transaction. The OS releases
+            // the handle on process exit, before another preview may recover interrupted jobs.
             _window.Activate();
             PreviewBootDiagnostics.Mark("App.MainWindow:activated");
         }
