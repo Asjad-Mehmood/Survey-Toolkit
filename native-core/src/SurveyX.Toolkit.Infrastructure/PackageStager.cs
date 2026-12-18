@@ -128,9 +128,15 @@ public sealed class PackageStager : IDisposable
                 progress?.Report(new(PackageStageState.InspectingArchive, received, received));
                 try
                 {
-                    await RoadProArchiveInspector.InspectAsync(partialPath, Path.Combine(staging, "Archive"), deadline.Token).ConfigureAwait(false);
+                    string archive = Path.Combine(staging, "Archive");
+                    await RoadProArchiveInspector.InspectAsync(partialPath, archive, deadline.Token).ConfigureAwait(false);
+                    if (RoadProIntegration.ReadPluginVersion(Path.Combine(archive, "RoadPro.lsp.staged")) != artifact.Version)
+                        return Fail(PackageStageFailure.InvalidArchive);
+                    string manifest = RoadProIntegration.CreateManifest(artifact.Version);
+                    await File.WriteAllTextAsync(Path.Combine(staging, "PackageContents.xml.staged"), manifest, deadline.Token).ConfigureAwait(false);
                 }
                 catch (InvalidDataException) { return Fail(PackageStageFailure.InvalidArchive); }
+                catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return Fail(PackageStageFailure.InvalidArchive); }
                 catch (NotSupportedException) { return Fail(PackageStageFailure.InvalidArchive); }
             }
             else

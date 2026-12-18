@@ -62,7 +62,7 @@ public sealed class WebsiteTransport : IWebsiteTransport, IDisposable
         string? bearerToken = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool read = operation is WebsiteOperation.AccountMe or WebsiteOperation.ToolkitMe or WebsiteOperation.Feed;
+        bool read = operation is WebsiteOperation.AccountMe or WebsiteOperation.ToolkitMe or WebsiteOperation.Feed or WebsiteOperation.RoadProReference;
         bool requiresAuth = operation is WebsiteOperation.AccountMe or WebsiteOperation.ToolkitMe or WebsiteOperation.Logout
             or WebsiteOperation.Handoff or WebsiteOperation.AppCode;
         // Never attach a stale session to a new login/registration/device operation.

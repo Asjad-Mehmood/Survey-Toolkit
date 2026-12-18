@@ -45,6 +45,7 @@ public static partial class LegacyWebsiteProtocol
             WebsiteOperation.Logout => (HttpMethod.Post, "/api/auth/logout", [], []),
             WebsiteOperation.ToolkitMe => (HttpMethod.Get, "/api/toolkit/me", [], []),
             WebsiteOperation.Feed => (HttpMethod.Get, "/api/toolkit/feed", [], []),
+            WebsiteOperation.RoadProReference => (HttpMethod.Get, "/api/toolkit/roadpro", [], []),
             WebsiteOperation.Event => (HttpMethod.Post, "/api/toolkit/event", ["device", "events"], []),
             WebsiteOperation.Handoff => (HttpMethod.Post, "/api/toolkit/handoff", ["next"], []),
             WebsiteOperation.AppCode => (HttpMethod.Post, "/api/toolkit/app-code", ["app"], []),

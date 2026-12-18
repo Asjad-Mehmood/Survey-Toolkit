@@ -85,6 +85,17 @@ public sealed partial class MainWindow : Window
                 SyncTabs();
             }
             PreviewBootDiagnostics.Mark("CI.WebWorkspaces:constructed-offline");
+            foreach (string id in new[] { "auto-draft", "folder-manager", "roadpro" })
+            {
+                string route = "tools/" + id;
+                if (!_navigation.Open(route)) throw new InvalidOperationException("Companion route unavailable.");
+                SyncTabs();
+                if (_tabs[route].Content is not (CompanionToolPane { IsCold: true } or RoadProPane { IsCold: true }))
+                    throw new InvalidOperationException("Companion pane must remain cold during CI.");
+                _navigation.Close(route);
+                SyncTabs();
+            }
+            PreviewBootDiagnostics.Mark("CI.Companions:constructed-offline");
         }
         _ = RefreshCatalogAsync();
         if (!PreviewBootDiagnostics.Enabled) { InitializeWindowsIntegration(); _ = InitializeLocalDataAsync(); }

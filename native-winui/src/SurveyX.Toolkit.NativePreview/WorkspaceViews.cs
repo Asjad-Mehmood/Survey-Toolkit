@@ -166,19 +166,12 @@ public sealed partial class MainWindow
                     Secondary("Downloads are staged only; installation is disabled."),
                     new HyperlinkButton { Content = "SurveyX documentation", NavigateUri = new Uri("https://docs.surveyxdigital.com/") }),
                 () => OpenRoute(WorkspaceRoutes.Account));
-        return Page(
-            Section(Heading(module.DisplayName), Secondary(CapabilityText(module.Capability))),
-            Card(Section(Text("Workspace not connected", 18, true),
-                Text("This tab is the native workspace entry. Existing production apps are unchanged. Live tool integration is planned for later migration phases."),
-                Secondary("Required: " + string.Join(", ", module.Prerequisites.Select(p => p.ToString()))),
-                InventoryLabel(module.Id), InventoryScanButton(),
-                Action("View tool catalog", () => OpenRoute(WorkspaceRoutes.Tools)),
-                Action("Compatibility checks", () => OpenRoute(WorkspaceRoutes.Diagnostics)))),
-            Card(Section(Text("Releases and downloads", 18, true), ReleaseLabel(module.Id), ReleaseCheckButton(), ReleaseCheckButton(true),
-                StagePackageButton(module.Id), CancelPackageButton(), PackageStatusLabel(),
-                Secondary("Downloaded bytes remain inert. No package can run or enter the AutoCAD plugin directory."))),
-            Card(Section(Text("Documentation", 18, true),
-                new HyperlinkButton { Content = "SurveyX documentation", NavigateUri = new Uri("https://docs.surveyxdigital.com/") })));
+        var packages = Section(InventoryLabel(module.Id), InventoryScanButton(), ReleaseLabel(module.Id),
+            ReleaseCheckButton(), ReleaseCheckButton(true), StagePackageButton(module.Id), CancelPackageButton(), PackageStatusLabel(),
+            Secondary("Downloads are staged only; installation is disabled."));
+        return module.Id == "roadpro"
+            ? new RoadProPane(this, _accountHost, packages)
+            : new CompanionToolPane(this, _accountHost, module.Id, module.DisplayName, packages);
     }
 
     private UIElement WorkspacePage()

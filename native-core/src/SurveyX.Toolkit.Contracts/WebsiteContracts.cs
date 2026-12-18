@@ -6,7 +6,7 @@ namespace SurveyX.Toolkit.Contracts;
 public enum WebsiteOperation
 {
     AccountMe, Login, Register, VerifyEmail, ResendVerification, ForgotPassword,
-    DeviceStart, DevicePoll, Logout, ToolkitMe, Feed, Event, Handoff, AppCode
+    DeviceStart, DevicePoll, Logout, ToolkitMe, Feed, Event, Handoff, AppCode, RoadProReference
 }
 
 public enum ProtocolFailure

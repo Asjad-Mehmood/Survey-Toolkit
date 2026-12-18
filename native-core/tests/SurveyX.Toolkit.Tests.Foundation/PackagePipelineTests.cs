@@ -141,7 +141,7 @@ public sealed class PackagePipelineTests : IDisposable
             foreach (string name in new[] { "RoadPro.lsp","RP_PAVER.pat","README.txt" }.Concat(unsafeName is null ? [] : new[] { unsafeName }))
             {
                 using var entry = zip.CreateEntry(name).Open();
-                entry.Write("Synthetic fixture text"u8);
+                entry.Write(name == "RoadPro.lsp" ? ";;; Version : 3.7.1\nSynthetic fixture text"u8 : "Synthetic fixture text"u8);
             }
         }
         return stream.ToArray();
