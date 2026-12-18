@@ -1,6 +1,6 @@
 # Phase 02 — WinUI 3 compatibility and packaging experiment
 
-**Status:** Implementation authored; Windows build, installer compilation and interactive compatibility checks are required before this phase is complete. No performance improvement is claimed.  
+**Status:** Both Windows deployment builds passed; installer compilation, dependency-lock review and interactive compatibility checks remain required before this phase is complete. No performance improvement is claimed.  
 **Branch:** winui-next  
 **Prerequisite:** [Phase 01 baseline](PHASE_01_BASELINE.md); actual Flutter performance and latest release measurements remain open.  
 **See:** [Master plan](MASTER_PLAN.md), [native preview README](../../native-winui/README.md), [Windows acceptance checklist](PHASE_02_WINDOWS_SMOKE.md).
@@ -54,13 +54,20 @@ There is NO production latest.json, SurveyToolkit-Setup.exe, v1/v0 release tag, 
 - [WebView2 in WinUI](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/webview2)
 - [WebView2 security](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)
 
-## 4. Gate
+## 4. Observed CI result (18 December 2026)
+
+- Initial job failed with CS1739 due to using the .NET WebView2 environment method instead of the WinRT projection. The corrected WinUI call uses CreateWithOptionsAsync with the isolated user data path.
+- [Successful build run 50232280647](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647), head e31b702f565570001648ed85e30dedc21d13470e, completed restore, compile, publish for both x64 modes, and artifact upload.
+- [Build evidence artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647/artifacts/17198292116) (4,849-byte archive) includes build metadata, package locks and checksum file; lock content review is pending.
+- [Self-contained preview artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647/artifacts/17197403115) (96,090,270-byte outer Actions archive; SHA-256 7c61c72eab41dbc03e78e1dafda5b82666a8709651070c84cd9f9e9489804d53). Download requires GitHub repository access; retention is seven days. This is not a stable release, signed installer or verified runtime launch.
+
+## 5. Gate
 
 - [x] Select stable C#/.NET/WinUI target, record packaging strategy and OS assumptions.
 - [x] Create isolated native XAML project and source-level probes.
 - [x] Add local/CI build routines and separate preview packaging.
 - [x] Run local XML/JSON/static structure checks and confirm production files unmodified.
-- [ ] Restore, compile and publish both outputs on a Windows build agent; inspect binary evidence.
+- [x] Restore, compile and publish both outputs on a Windows build agent; verify artifact metadata and upload logs. Inspect downloaded binary contents during smoke testing.
 - [ ] Review real lockfiles, pin transitive dependencies and validate toolchain consistency.
 - [ ] Compile optional NSIS installer and run interactive clean-VM smoke matrix.
 - [ ] Compare real size/startup/working set between modes and baseline Flutter on equal hardware; record framework choice.
