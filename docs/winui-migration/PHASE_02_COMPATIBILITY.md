@@ -1,6 +1,6 @@
 # Phase 02 — WinUI 3 compatibility and packaging experiment
 
-**Status:** Both Windows deployment builds passed; installer compilation, dependency-lock review and interactive compatibility checks remain required before this phase is complete. No performance improvement is claimed.  
+**Status:** Both Windows deployment builds passed; installer compilation, locked restore and interactive compatibility checks remain required before this phase is complete. No performance improvement is claimed.  
 **Branch:** winui-next  
 **Prerequisite:** [Phase 01 baseline](PHASE_01_BASELINE.md); actual Flutter performance and latest release measurements remain open.  
 **See:** [Master plan](MASTER_PLAN.md), [native preview README](../../native-winui/README.md), [Windows acceptance checklist](PHASE_02_WINDOWS_SMOKE.md).
@@ -58,8 +58,19 @@ There is NO production latest.json, SurveyToolkit-Setup.exe, v1/v0 release tag, 
 
 - Initial job failed with CS1739 due to using the .NET WebView2 environment method instead of the WinRT projection. The corrected WinUI call uses CreateWithOptionsAsync with the isolated user data path.
 - [Successful build run 50232280647](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647), head e31b702f565570001648ed85e30dedc21d13470e, completed restore, compile, publish for both x64 modes, and artifact upload.
-- [Build evidence artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647/artifacts/17198292116) (4,849-byte archive) includes build metadata, package locks and checksum file; lock content review is pending.
+- [Build evidence artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647/artifacts/17198292116) (4,849-byte archive) includes build metadata, package locks and checksum file; archive checksum verified, both deployment locks identical; package graph/hash formats reviewed. Lock placement/enforcement in the Windows build is pending.
 - [Self-contained preview artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50232280647/artifacts/17197403115) (96,090,270-byte outer Actions archive; SHA-256 7c61c72eab41dbc03e78e1dafda5b82666a8709651070c84cd9f9e9489804d53). Download requires GitHub repository access; retention is seven days. This is not a stable release, signed installer or verified runtime launch.
+
+### Build artifact measurements (from the verified build evidence)
+
+CI SDK 10.0.405, x64. These are actual publish sizes from the evidence manifest, not runtime working set or startup timings. The framework-dependent archive was built but was not uploaded separately.
+
+| Mode | ZIP bytes | Unpacked bytes |
+|---|---:|---:|
+| Self-contained | 96,648,670 | 241,377,047 |
+| Framework-dependent | 28,642,415 | 82,417,525 |
+
+Both lockfiles match byte-for-byte; resolved packages include Windows App SDK 2.7.2, Windows SDK BuildTools 10.0.28000.3231, and WebView2 1.0.3719.77. This review does not establish third-party vulnerability/license clearance or interactive runtime compatibility.
 
 ## 5. Gate
 
@@ -68,7 +79,8 @@ There is NO production latest.json, SurveyToolkit-Setup.exe, v1/v0 release tag, 
 - [x] Add local/CI build routines and separate preview packaging.
 - [x] Run local XML/JSON/static structure checks and confirm production files unmodified.
 - [x] Restore, compile and publish both outputs on a Windows build agent; verify artifact metadata and upload logs. Inspect downloaded binary contents during smoke testing.
-- [ ] Review real lockfiles, pin transitive dependencies and validate toolchain consistency.
+- [x] Review real Windows lockfiles, compare both modes and verify build-evidence archive SHA-256.
+- [ ] Commit Windows project lockfile, enforce and verify locked restore in next WinUI build.
 - [ ] Compile optional NSIS installer and run interactive clean-VM smoke matrix.
 - [ ] Compare real size/startup/working set between modes and baseline Flutter on equal hardware; record framework choice.
 - [ ] Check dependencies/OS policy on actual machines, record limitations and approve Phase 03 integration.
