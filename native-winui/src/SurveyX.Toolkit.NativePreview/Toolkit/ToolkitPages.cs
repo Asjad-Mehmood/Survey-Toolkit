@@ -136,6 +136,9 @@ internal sealed partial class ToolkitWindow
         private static void OpenExternal(string url) =>
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
+        /// <summary>Signing out: the website forgets this account in the Toolkit's browser too.</summary>
+        public void SignOut() => _web?.CoreWebView2?.CookieManager.DeleteAllCookies();
+
         public void Dispose() => _web?.Close();
     }
 

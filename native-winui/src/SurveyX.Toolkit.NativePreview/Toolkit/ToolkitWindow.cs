@@ -172,7 +172,7 @@ internal sealed partial class ToolkitWindow : Window
             "home" => Scroll(Home()),
             "settings" => Scroll(SettingsPage()),
             "help" => Scroll(HelpPage()),
-            "account" => Kept("account", () => new AccountPane(_account)),
+            "account" => Scroll(AccountPage()),
             _ when app => AppPage(_route),
             _ => Scroll(Home()),
         };

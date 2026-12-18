@@ -516,3 +516,76 @@ public sealed class ToolsEngineTests
         Assert.Empty(pc.Runs); // not tried again by itself
     }
 }
+
+public sealed class AutoUpdaterTests
+{
+    [Fact]
+    public async Task Updates_what_is_due_says_so_and_gives_up_after_three_failures()
+    {
+        var root = Directory.CreateTempSubdirectory("toolkit-auto-").FullName;
+        try
+        {
+            var places = new Places(Path.Combine(root, "Local"), Path.Combine(root, "Roaming"));
+            var reg = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            var host = new FakeHost(reg);
+            var detector = new Detector(places, host);
+            var setup = System.Text.Encoding.UTF8.GetBytes("setup");
+            const string url = "https://www.surveyxdigital.com/slope/SlopeCalculator-Setup.exe";
+            var feed = new System.Text.Json.Nodes.JsonObject
+            {
+                ["schema"] = 1,
+                ["tools"] = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonNode.Parse($$$"""
+                    {"id":"slope","name":"Slope Calculator","platform":"Windows","page":"https://www.surveyxdigital.com/slope-calculation","version":"1.0.3",
+                     "download":{"url":"{{{url}}}","file":"SlopeCalculator-Setup.exe","size":{{{setup.Length}}},"sha256":"{{{ToolsEngineTests.ShaOf(setup)}}}"},
+                     "install":{"kind":"installer","registryKey":"SlopeCalculator","exe":["SlopeCalculator.exe"]}}
+                    """)),
+            };
+            void Install(string v) { Directory.CreateDirectory(Path.Combine(root, "slope")); reg[Detector.UninstallRoot + @"\SlopeCalculator"] = new() { ["DisplayVersion"] = v, ["InstallLocation"] = Path.Combine(root, "slope") }; }
+            Install("1.0.2");
+            var installer = new ToolInstaller(places, detector, host, new OneFile(url, setup)) { WaitForInstall = TimeSpan.FromMilliseconds(100), PollEvery = TimeSpan.FromMilliseconds(10) };
+            var model = new ToolkitModel(new StaticApi(feed), ToolkitStore.Memory(), detector, installer, (_, _, _) => Task.CompletedTask, "1");
+            var said = new List<string>();
+            var auto = new AutoUpdater(model, (title, text) => said.Add(title + ": " + text));
+
+            host.OnRun = () => 1; // the installer fails
+            for (int i = 0; i < 3; i++) await auto.CheckAsync();
+            Assert.Equal("1.0.3", auto.GaveUp["slope"]);
+            Assert.Contains(said, s => s.StartsWith("Slope Calculator wasn't updated"));
+            Assert.Empty(await auto.CheckAsync()); // gave up: not tried again by itself
+
+            var fresh = new AutoUpdater(model, (title, text) => said.Add(title + ": " + text));
+            host.OnRun = () => { Install("1.0.3"); return 0; };
+            var done = await fresh.CheckAsync();
+            Assert.True(done.Single().Result.Ok);
+            Assert.Contains("Survey Toolkit: Slope Calculator updated to 1.0.3", said);
+
+            model.SetMode("slope", UpdateMode.Ask);
+            Install("1.0.2");
+            Assert.Empty(await fresh.CheckAsync()); // Ask me: left alone
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    sealed class FakeHost(Dictionary<string, Dictionary<string, string>> reg) : IRegistryReader, IProcessHost
+    {
+        public Func<int> OnRun { get; set; } = () => 0;
+        public IReadOnlyDictionary<string, string>? Read(string key) => reg.TryGetValue(key, out var v) ? v : null;
+        public Task<int> RunAndWaitAsync(string exe, IReadOnlyList<string> args, CancellationToken token) => Task.FromResult(OnRun());
+        public Task<bool> IsRunningAsync(string exeName) => Task.FromResult(false);
+        public Task MakeShortcutAsync(string link, string target, string folder) => Task.CompletedTask;
+    }
+
+    sealed class OneFile(string url, byte[] bytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken t) => Task.FromResult(
+            r.RequestUri!.ToString() == url ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes), RequestMessage = r } : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    sealed class StaticApi(JsonNode feed) : IToolkitApi
+    {
+        public bool IsTester => false;
+        public Task<JsonNode?> GetFeedAsync(CancellationToken token) => Task.FromResult<JsonNode?>(feed.DeepClone());
+        public Task ReportAsync(JsonObject body, CancellationToken token) => Task.CompletedTask;
+        public Task<string?> AppCodeAsync(string toolId, CancellationToken token) => Task.FromResult<string?>(null);
+    }
+}

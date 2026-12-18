@@ -26,7 +26,7 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Assets/toolkit-logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="Assets/toolkit-logo.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../native-core/src/SurveyX.Toolkit.Composition/SurveyX.Toolkit.Composition.csproj" />
