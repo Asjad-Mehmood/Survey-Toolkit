@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 Action("Refresh catalog", () => _ = RefreshCatalogAsync()), ToolCards()),
             Card(Section(Text("Calculation engine", 18, true),
                 Secondary("Run a synthetic 100,000-segment calculation using the C# engine and background job scheduler."),
-                Action("Run calculation demo", () => { OpenRoute(WorkspaceRoutes.Jobs); _ = RunSampleAsync(); }, true))));
+                Action("Run calculation demo", () => { OpenRoute(WorkspaceRoutes.Jobs); if (_navigation.Active == WorkspaceRoutes.Jobs) _ = RunSampleAsync(); }, true))));
     }
 
     private UIElement ToolsPage() => Page(
@@ -186,7 +186,7 @@ public sealed partial class MainWindow
                 Secondary("EPSG:32643 · horizontal metres · test coordinates only"),
                 Text("Point / Easting (m) / Northing (m)", 13, true), rows,
                 Text("P001 to P002: 3 m east, 4 m north · expected grid distance 5 m"),
-                Action("Run background calculation", () => { OpenRoute(WorkspaceRoutes.Jobs); _ = RunSampleAsync(); }, true))),
+                Action("Run background calculation", () => { OpenRoute(WorkspaceRoutes.Jobs); if (_navigation.Active == WorkspaceRoutes.Jobs) _ = RunSampleAsync(); }, true))),
             Card(Section(Text("Project files", 18, true),
                 Secondary("File import, editing and durable projects arrive in later phases. The isolated file picker is available now."),
                 Action("Test native CSV picker", () => OpenRoute(WorkspaceRoutes.Diagnostics)))));

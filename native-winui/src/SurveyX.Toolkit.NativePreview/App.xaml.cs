@@ -3,7 +3,7 @@ using System.Threading;
 
 namespace SurveyX.Toolkit.NativePreview;
 
-public partial class App : Application
+public partial class App : global::Microsoft.UI.Xaml.Application
 {
     internal const string PreviewMutex = @"Local\SurveyX.Toolkit.NativePreview";
     private Window? _window;
