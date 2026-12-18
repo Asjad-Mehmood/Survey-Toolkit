@@ -24,6 +24,23 @@ The fixed rules come from [pinned legacy source](https://github.com/Asjad-Mehmoo
 - Native home/catalog/tool tabs expose explicit **Scan installed tools** actions. Scans run on worker threads, with read-only results and no network request, path logs or install/update/uninstall.
 - Synthetic fixture tests cover old exe names, duplicate views, stale keys, invalid path rejection, conflicting locations, version mismatch, legacy copy, missing evidence and malformed versions.
 
+## Website package contract for the next increment
+
+Read-only audit of current website GitHub source `Asjad-Mehmood/KML-WEBSITE-` (the files below were read by blob SHA; no website changes or actual package downloads):
+
+| Tool | Exact source repository or path | Asset |
+|---|---|---|
+| Excel to KML | Asjad-Mehmood/kml-convertor | ExcelToKML-Setup.exe |
+| Traverse & Level | Asjad-Mehmood/traiverse-realses- | TraverseLevel-Setup.exe |
+| Project Folder Manager | Asjad-Mehmood/project-manager-realses- | ProjectFolderManager-Setup.exe |
+| Slope Calculator | Asjad-Mehmood/slope-calculator-releases | SlopeCalculator-Setup.exe |
+| Auto Drafting | Asjad-Mehmood/autodraft-realases- | AutoDraft-Setup.exe |
+| RoadPro | Website exact /roadpro/RoadPro.zip | RoadPro.zip |
+
+Source files: `lib/toolkit/tools.ts` blob `f32192863e58935e1b243f3ef01cb13bedf7f048`; `lib/toolkit/feed.ts` blob `124864726a61324a05dfb0065af7156d18cd61d8`; `lib/products/roadpro.ts` blob `9353a813455e48f5fa06e2da3970f55dc1007bc4`. The feed can omit prelaunch Auto Draft if no version exists; null download/size and an unavailable release are legitimate. Treat owner/repository/file combinations as separate fixed allowlist entries rather than trusting any release under the owner. The website's latest manifest and release asset digest are useful integrity evidence but are not Authenticode or publisher signature verification.
+
+Compatibility discrepancy: current website source says RoadPro requires full AutoCAD/Civil 3D/Map 3D 2013+, while legacy Toolkit's built-in record and bundle manifest say 2014/R19.1+. Do not claim 2013 compatibility or infer edition from a registry root. Real supported editions, series and plugin versions must be validated before install is enabled. The common silent-install switches are only documented for the exact corresponding release; Excel to KML's /NOLAUNCH starts at 4.4.3 and Traverse's at 2.1.1 per source. The existing installer may force-close programs, so real execution must stay unavailable until running-tool detection and ownership gates pass.
+
 ## Remaining implementation and gates
 
 1. Extend explicit manual folder selection and edition/version-aware AutoCAD prerequisites, add installed version verification on representative Windows VMs.

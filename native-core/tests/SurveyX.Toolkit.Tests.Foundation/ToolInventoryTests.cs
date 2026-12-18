@@ -26,7 +26,7 @@ public sealed class ToolInventoryTests
         public AutoCadEvidence ReadAutoCadEvidence() => Cad;
     }
 
-    private static ToolInstallation Get(Fixture source, string id) => new ReadOnlyToolInventory(source).Scan().Single(x => x.ToolId == id);
+    private static ToolInstallation Get(Fixture source, string id) => new ReadOnlyToolInventory(source).Scan(TestContext.Current.CancellationToken).Single(x => x.ToolId == id);
 
     [Fact]
     public void DetectsHistoricalExeAndDeduplicatesRegistryViews()
@@ -75,7 +75,7 @@ public sealed class ToolInventoryTests
         var road = Get(f, "roadpro");
         Assert.Equal(ToolInstallState.Detected, road.State);
         Assert.Equal(AutoCadEvidence.RegistryPresent, road.AutoCad);
-        Assert.Equal(6, new ReadOnlyToolInventory(f).Scan().Length);
+        Assert.Equal(6, new ReadOnlyToolInventory(f).Scan(TestContext.Current.CancellationToken).Length);
     }
 
     [Theory]
