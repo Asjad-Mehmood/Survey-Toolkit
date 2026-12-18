@@ -18,14 +18,22 @@ internal sealed partial class ToolkitWindow
     private CancellationTokenSource? _devicePoll;
 
     // the boxes live across redraws, so what is typed stays while the card is busy
-    // made when the sign-in is first drawn (not before the window exists)
-    private TextBox? _nameField, _emailField, _companyField, _codeField;
-    private PasswordBox? _passwordField;
-    private TextBox _nameBox => _nameField ??= new TextBox();
-    private TextBox _emailBox => _emailField ??= new TextBox();
-    private TextBox _companyBox => _companyField ??= new TextBox();
-    private TextBox _codeBox => _codeField ??= new TextBox();
-    private PasswordBox _passwordBox => _passwordField ??= new PasswordBox();
+    // what is typed, kept across redraws (each redraw makes new boxes); the password only until it is used
+    private string _nameText = "", _emailText = "", _companyText = "", _codeText = "", _passwordText = "";
+
+    private TextBox Field(string placeholder, Func<string> get, Action<string> set)
+    {
+        var b = Boxed(new TextBox { Text = get() }, placeholder);
+        b.TextChanged += (_, _) => set(b.Text);
+        return b;
+    }
+
+    private PasswordBox PasswordField(string placeholder)
+    {
+        var b = Boxed(new PasswordBox { Password = _passwordText }, placeholder);
+        b.PasswordChanged += (_, _) => _passwordText = b.Password;
+        return b;
+    }
 
     /// <summary>The whole window before signing in (sign_in_screen.dart): the logo, the name, the account card and the version.</summary>
     private UIElement SignInScreen(bool checking)
@@ -71,16 +79,9 @@ internal sealed partial class ToolkitWindow
         return g;
     }
 
-    private T Reuse<T>(T box) where T : FrameworkElement
-    {
-        if (box.Parent is Panel p) p.Children.Remove(box);
-        return box;
-    }
-
     /// <summary>A 32 px text box with 8 px corners and the hint inside (theme.dart inputDecorationTheme).</summary>
     private T Boxed<T>(T box, string placeholder) where T : Control
     {
-        Reuse(box);
         box.Height = 34;
         box.MinHeight = 34;
         box.FontSize = 13;
@@ -115,9 +116,8 @@ internal sealed partial class ToolkitWindow
         if (c is not null && v!.State == SessionState.VerificationRequired)
         {
             card.Children.Add(Ui.Text($"We sent a 6-digit code to {v.VerificationDestination}. Type it here to confirm your email. Not there? Look in Spam.", 13, _t.Muted, wrap: true));
-            var code = Boxed(_codeBox, "Code");
-            card.Children.Add(code);
-            card.Children.Add(Wide(Ui.Filled(_t, _accountBusy ? "Confirming…" : "Confirm", null, (_, _) => _ = AccountAsync(async () => Failure(await c.VerifyAsync(_codeBox.Text.Trim(), _life.Token))), enabled: !_accountBusy)));
+            card.Children.Add(Field("Code", () => _codeText, v => _codeText = v));
+            card.Children.Add(Wide(Ui.Filled(_t, _accountBusy ? "Confirming…" : "Confirm", null, (_, _) => _ = AccountAsync(async () => Failure(await c.VerifyAsync(_codeText.Trim(), _life.Token))), enabled: !_accountBusy)));
             var more = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             more.Children.Add(Ui.Quiet(_t, "Send a new code", null, (_, _) => _ = AccountAsync(async () => Failure(await c.ResendAsync(_life.Token)) ?? "A new code is on its way.")));
             more.Children.Add(Ui.Quiet(_t, "Back", null, (_, _) => _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; })));
@@ -143,21 +143,21 @@ internal sealed partial class ToolkitWindow
         {
             card.Children.Add(Ui.Text("Sign in with your SurveyX Digital account, or create one for free. One account works on surveyxdigital.com and in all our programs, and the programs you open from here are signed in for you.", 13, _t.Muted, wrap: true));
             card.Children.Add(StretchSegments([("signin", "Sign in"), ("register", "Create an account")], _accountStep, id => { _accountStep = id; _accountInfo = ""; Render(); }));
-            if (_accountStep == "register") card.Children.Add(Boxed(_nameBox, "Your name"));
-            card.Children.Add(Boxed(_emailBox, "Email"));
-            card.Children.Add(Boxed(_passwordBox, _accountStep == "register" ? "Password (at least 8 characters)" : "Password"));
-            if (_accountStep == "register") card.Children.Add(Boxed(_companyBox, "Company (optional)"));
+            if (_accountStep == "register") card.Children.Add(Field("Your name", () => _nameText, v => _nameText = v));
+            card.Children.Add(Field("Email", () => _emailText, v => _emailText = v));
+            card.Children.Add(PasswordField(_accountStep == "register" ? "Password (at least 8 characters)" : "Password"));
+            if (_accountStep == "register") card.Children.Add(Field("Company (optional)", () => _companyText, v => _companyText = v));
             card.Children.Add(Wide(Ui.Filled(_t, _accountBusy ? "Please wait…" : _accountStep == "signin" ? "Sign in" : "Create the account", null, (_, _) =>
             {
-                string e = _emailBox.Text.Trim(), p = _passwordBox.Password;
+                string e = _emailText.Trim(), p = _passwordText;
                 _ = AccountAsync(async () =>
                 {
                     if (c is null) return "Signing in is switched off in this preview.";
                     if (e.Length == 0 || p.Length == 0) return "Type your email and password.";
                     var outcome = _accountStep == "signin"
                         ? await c.LoginAsync(e, p, _life.Token)
-                        : await c.RegisterAsync(_nameBox.Text.Trim(), e, p, string.IsNullOrWhiteSpace(_companyBox.Text) ? null : _companyBox.Text.Trim(), _life.Token);
-                    if (outcome.Action is SessionAction.Completed or SessionAction.VerificationRequired) _passwordBox.Password = "";
+                        : await c.RegisterAsync(_nameText.Trim(), e, p, string.IsNullOrWhiteSpace(_companyText) ? null : _companyText.Trim(), _life.Token);
+                    if (outcome.Action is SessionAction.Completed or SessionAction.VerificationRequired) _passwordText = "";
                     return outcome.Action == SessionAction.VerificationRequired ? null : Failure(outcome);
                 });
             }, enabled: !_accountBusy)));
@@ -166,8 +166,8 @@ internal sealed partial class ToolkitWindow
             var forgot = Ui.Quiet(_t, "Forgot the password?", null, (_, _) => _ = AccountAsync(async () =>
             {
                 if (c is null) return "Signing in is switched off in this preview.";
-                if (_emailBox.Text.Trim().Length == 0) return "Type your email first.";
-                await c.ForgotPasswordAsync(_emailBox.Text.Trim(), _life.Token);
+                if (_emailText.Trim().Length == 0) return "Type your email first.";
+                await c.ForgotPasswordAsync(_emailText.Trim(), _life.Token);
                 return "If that email has an account, a link to set a new password is on its way.";
             }));
             forgot.HorizontalAlignment = HorizontalAlignment.Left;
