@@ -26,7 +26,7 @@
 ## Remaining acceptance
 
 - Transport/gateway foundation suite passed: 92/92, no failures, in [run 50246338925](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50246338925). Session/device tests passed (106/106); Windows automated launch and synthetic vault probe passed. Account capability regression also passed (110/110).
-- Verify newly integrated protected-store lifecycle and account-pane construction in CI; perform interactive and staging checks.
+- Protected-store lifecycle mock tests passed, 121/121 foundation tests in [run 50249592654](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50249592654). Both Windows builds and stable launch passed in [run 50249592513](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50249592513); checksum-verified trace confirms CI.SessionVault:passed and CI.AccountPane:constructed-offline. Interactive and staging checks remain.
 - Native Account route implements email/password, signup, email verification/resend, reset request, browser device flow, refresh access, save/restore/forget and sign-out. CI constructs the disabled account pane before opening Home; real staging validation remains required. Ensure no automatic credential transfer to independent apps; explicit, constrained app-code and handoff flows.
 - Browser cadence, expiry and local cancellation passed mock tests; test real integration only using dedicated staging accounts. No automatic account creation or email send in CI.
 - Verify interactive Windows flows, offline startup, revoked/expired sessions, safe logout, and recovery. Do not treat network availability or a cached profile as permission.

@@ -47,6 +47,12 @@ public partial class App : global::Microsoft.UI.Xaml.Application
                     throw new InvalidOperationException("Synthetic credential-vault probe failed.");
                 }
                 PreviewBootDiagnostics.Mark("CI.SessionVault:passed");
+                if (!PreviewLocalStorageProbe.Run())
+                {
+                    PreviewBootDiagnostics.Mark("CI.LocalStorage:failed");
+                    throw new InvalidOperationException("Synthetic local-storage probe failed.");
+                }
+                PreviewBootDiagnostics.Mark("CI.LocalStorage:passed");
             }
             PreviewBootDiagnostics.Mark("App.MainWindow:start");
             _window = new MainWindow();
