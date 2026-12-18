@@ -3,7 +3,7 @@ name: WinUI compatibility preview
 # No tags, production releases, Flutter changes, secrets or deployment targets.
 on:
   push:
-    branches: [winui-next]
+    branches: [winui-next, "claude/winui-**"]
     paths:
       - "native-winui/**"
       - "native-core/src/**"
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   compatibility:
-    if: github.ref == 'refs/heads/winui-next'
+    if: github.ref == 'refs/heads/winui-next' || startsWith(github.ref, 'refs/heads/claude/winui-')
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:

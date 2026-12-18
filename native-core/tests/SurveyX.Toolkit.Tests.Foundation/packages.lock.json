@@ -221,6 +221,9 @@
           "SurveyX.Toolkit.Application": "[1.0.0, )",
           "SurveyX.Toolkit.Contracts": "[1.0.0, )"
         }
+      },
+      "surveyx.toolkit.tools": {
+        "type": "Project"
       }
     }
   }

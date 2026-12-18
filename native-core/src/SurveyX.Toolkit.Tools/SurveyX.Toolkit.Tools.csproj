@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Survey Toolkit's tools engine, ported from the Flutter Toolkit (lib/src/toolkit, lib/src/update):
+       the website's tool feed, versions, each tool's state, finding programs on a PC, installing,
+       updating and removing them, automatic-update rules and recent activity. No Windows UI; the
+       registry, processes and shortcuts come in through interfaces so it is tested on any OS. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SurveyX.Toolkit.Tests.Foundation" />
+  </ItemGroup>
+</Project>

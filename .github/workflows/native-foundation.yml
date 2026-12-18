@@ -1,7 +1,7 @@
 name: Native C# foundation
 on:
   push:
-    branches: [winui-next]
+    branches: [winui-next, "claude/winui-**"]
     paths:
       - "native-core/**"
       - ".github/workflows/native-foundation.yml"
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   test:
-    if: github.ref == 'refs/heads/winui-next'
+    if: github.ref == 'refs/heads/winui-next' || startsWith(github.ref, 'refs/heads/claude/winui-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
