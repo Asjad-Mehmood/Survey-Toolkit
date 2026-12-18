@@ -17,118 +17,191 @@ internal sealed partial class ToolkitWindow
     private bool _accountBusy;
     private CancellationTokenSource? _devicePoll;
 
-    private UIElement AccountPage()
+    // the boxes live across redraws, so what is typed stays while the card is busy
+    private readonly TextBox _nameBox = new(), _emailBox = new(), _companyBox = new(), _codeBox = new();
+    private readonly PasswordBox _passwordBox = new();
+
+    /// <summary>The whole window before signing in (sign_in_screen.dart): the logo, the name, the account card and the version.</summary>
+    private UIElement SignInScreen(bool checking)
     {
-        var page = new StackPanel { Spacing = 18, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
-        page.Children.Add(Ui.Text("Account", 26, _t.Ink, FontWeights.Bold, family: Display));
+        var column = new StackPanel { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
+        var logo = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Center, Child = new Image { Source = Logo(), Width = 52, Height = 52 } };
+        column.Children.Add(logo);
+        var title = Ui.Text("Survey Toolkit", 20, _t.Ink, FontWeights.SemiBold);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.Margin = new Thickness(0, 16, 0, 0);
+        column.Children.Add(title);
+        var sub = Ui.Text("Every survey tool from SurveyX Digital, always up to date", 14, _t.Muted);
+        sub.HorizontalAlignment = HorizontalAlignment.Center;
+        sub.Margin = new Thickness(0, 4, 0, 24);
+        column.Children.Add(sub);
+        if (checking)
+        {
+            var wait = new StackPanel { Spacing = 14, Padding = new Thickness(32) };
+            wait.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, Foreground = B(_t.Action) });
+            var tb = Ui.Text("Checking your sign-in…", 13, _t.Muted);
+            tb.HorizontalAlignment = HorizontalAlignment.Center;
+            wait.Children.Add(tb);
+            column.Children.Add(Ui.Card(_t, wait, raised: false));
+        }
+        else column.Children.Add(AccountCard());
+        var version = Ui.Text($"Version {PreviewBuild.Version} · SurveyX Digital", 12, _t.Muted);
+        version.HorizontalAlignment = HorizontalAlignment.Center;
+        version.Margin = new Thickness(0, 18, 0, 0);
+        column.Children.Add(version);
+
+        var g = new Grid { Background = B(_t.Background) };
+        g.Children.Add(new ScrollViewer { Content = new Border { Padding = new Thickness(16, 32, 16, 32), Child = column }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var theme = Ui.IconButton(_t, _t.Dark ? "\uE706" : "\uE708", _t.Dark ? "Light mode" : "Dark mode", (_, _) =>
+        {
+            _t = new ToolkitTheme(!_t.Dark);
+            _store.Write(ThemeKey, _t.Dark ? "dark" : "light");
+            Render();
+        });
+        theme.HorizontalAlignment = HorizontalAlignment.Right;
+        theme.VerticalAlignment = VerticalAlignment.Top;
+        theme.Margin = new Thickness(0, 6, 6, 0);
+        g.Children.Add(theme);
+        return g;
+    }
+
+    private T Reuse<T>(T box) where T : FrameworkElement
+    {
+        if (box.Parent is Panel p) p.Children.Remove(box);
+        return box;
+    }
+
+    /// <summary>A 32 px text box with 8 px corners and the hint inside (theme.dart inputDecorationTheme).</summary>
+    private T Boxed<T>(T box, string placeholder) where T : Control
+    {
+        Reuse(box);
+        box.Height = 34;
+        box.MinHeight = 34;
+        box.FontSize = 13;
+        box.FontFamily = ToolkitTheme.Text;
+        box.CornerRadius = new CornerRadius(8);
+        box.Padding = new Thickness(12, 7, 10, 6);
+        box.Background = B(_t.Card);
+        box.BorderBrush = B(_t.Line);
+        box.Resources["TextControlBorderBrushPointerOver"] = B(_t.Line);
+        box.Resources["TextControlBorderBrushFocused"] = B(_t.Action);
+        box.Resources["TextControlBackgroundFocused"] = B(_t.Card);
+        box.Resources["TextControlBackgroundPointerOver"] = B(_t.Card);
+        box.Resources["TextControlPlaceholderForeground"] = B(_t.Muted);
+        if (box is TextBox tb) tb.PlaceholderText = placeholder;
+        if (box is PasswordBox pb) pb.PlaceholderText = placeholder;
+        return box;
+    }
+
+    /// <summary>"Your SurveyX Digital account" (sign_in_card.dart): sign in or create an account, the emailed code,
+    /// the browser sign-in (Google works) and Forgot the password.</summary>
+    private UIElement AccountCard()
+    {
         var c = _account.Controller;
+        var card = new StackPanel { Spacing = 12 };
+        card.Children.Add(Ui.Text("Your SurveyX Digital account", 14, _t.Ink, FontWeights.SemiBold));
         if (c is null)
         {
-            page.Children.Add(Ui.Card(_t, Ui.Text(_sample ? "Signing in is switched off in this preview." : "The account can't be reached just now.", 13.5, _t.Muted, wrap: true)));
-            return page;
+            card.Children.Add(Ui.Text(_sample ? "Signing in is switched off in this preview." : "The account can't be reached just now.", 13, _t.Muted, wrap: true));
+            return Ui.Card(_t, card, padding: new Thickness(16), raised: false);
         }
         var v = c.View;
-        var card = new StackPanel { Spacing = 14 };
-        card.Children.Add(Ui.Text("Your SurveyX Digital account", 17, _t.Ink, FontWeights.SemiBold));
-        if (v is { State: SessionState.SignedIn, Identity: { } who })
+        if (v.State == SessionState.VerificationRequired)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-            row.Children.Add(new Border
-            {
-                Width = 52, Height = 52, CornerRadius = new CornerRadius(26), Background = B(WithAlpha(_t.Highlight, 0.12)),
-                Child = new TextBlock { Text = who.Name.Length > 0 ? who.Name[..1].ToUpperInvariant() : "?", FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = B(_t.Highlight), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            });
-            var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            names.Children.Add(Ui.Text(who.Name, 16, _t.Ink, FontWeights.SemiBold));
-            names.Children.Add(Ui.Text(who.Email, 13, _t.Muted));
-            row.Children.Add(names);
-            card.Children.Add(row);
-            card.Children.Add(Ui.Text("Excel to KML, Traverse & Level, Slope Calculator and Auto Drafting open signed in to this account.", 13, _t.Muted, wrap: true));
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            buttons.Children.Add(Ui.Outlined(_t, "My dashboard", "\uE8A7", (_, _) => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/dashboard")));
-            buttons.Children.Add(Ui.Outlined(_t, "Sign out", "\uF3B1", (_, _) => _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); ClearWebApps(); return null; })));
-            card.Children.Add(buttons);
-        }
-        else if (v.State == SessionState.VerificationRequired)
-        {
-            card.Children.Add(Ui.Text($"We sent a 6-digit code to {v.VerificationDestination}. Type it here to confirm your email. Not there? Look in Spam.", 13.5, _t.Ink, wrap: true));
-            var code = Field("Code", "123456");
+            card.Children.Add(Ui.Text($"We sent a 6-digit code to {v.VerificationDestination}. Type it here to confirm your email. Not there? Look in Spam.", 13, _t.Muted, wrap: true));
+            var code = Boxed(_codeBox, "Code");
             card.Children.Add(code);
-            card.Children.Add(Ui.Filled(_t, _accountBusy ? "Confirming…" : "Confirm", null, (_, _) => _ = AccountAsync(async () => Failure(await c.VerifyAsync(code.Text.Trim(), _life.Token))), enabled: !_accountBusy));
-            var more = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            more.Children.Add(Ui.Outlined(_t, "Send a new code", null, (_, _) => _ = AccountAsync(async () => Failure(await c.ResendAsync(_life.Token)) ?? "A new code is on its way.")));
-            more.Children.Add(Ui.Outlined(_t, "Back", null, (_, _) => _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; })));
+            card.Children.Add(Wide(Ui.Filled(_t, _accountBusy ? "Confirming…" : "Confirm", null, (_, _) => _ = AccountAsync(async () => Failure(await c.VerifyAsync(_codeBox.Text.Trim(), _life.Token))), enabled: !_accountBusy)));
+            var more = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            more.Children.Add(Ui.Quiet(_t, "Send a new code", null, (_, _) => _ = AccountAsync(async () => Failure(await c.ResendAsync(_life.Token)) ?? "A new code is on its way.")));
+            more.Children.Add(Ui.Quiet(_t, "Back", null, (_, _) => _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; })));
             card.Children.Add(more);
         }
         else if (v is { State: SessionState.DevicePending, Device: { } device })
         {
-            card.Children.Add(Ui.Text("Your browser is open at surveyxdigital.com. Sign in there (Google works), then confirm this code:", 13.5, _t.Ink, wrap: true));
-            var code = Ui.Text(device.Code, 28, _t.Ink, FontWeights.Bold, family: Mono);
+            card.Children.Add(Ui.Text("Your browser is open at surveyxdigital.com. Sign in there (Google works), then confirm this code:", 13, _t.Muted, wrap: true));
+            var code = Ui.Text(device.Code, 26, _t.Ink, FontWeights.Bold, family: Mono);
             code.IsTextSelectionEnabled = true;
-            card.Children.Add(new Border { Background = B(_t.CardSoft), CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 12, 18, 12), HorizontalAlignment = HorizontalAlignment.Left, Child = code });
+            code.HorizontalAlignment = HorizontalAlignment.Center;
+            card.Children.Add(new Border { Background = B(_t.CardSoft), CornerRadius = new CornerRadius(8), Padding = new Thickness(18, 12, 18, 12), Child = code });
             var wait = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            wait.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
+            wait.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = B(_t.Action) });
             wait.Children.Add(Ui.Text("Waiting for the browser…", 13, _t.Muted));
             card.Children.Add(wait);
-            var more = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            more.Children.Add(Ui.Outlined(_t, "Open the browser again", "\uE8A7", (_, _) => OpenDeviceUrl(device.Url)));
-            more.Children.Add(Ui.Outlined(_t, "Cancel", null, (_, _) => { _devicePoll?.Cancel(); _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; }); }));
+            var more = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            more.Children.Add(Ui.Quiet(_t, "Open the browser again", "\uE8A7", (_, _) => OpenDeviceUrl(device.Url)));
+            more.Children.Add(Ui.Quiet(_t, "Cancel", null, (_, _) => { _devicePoll?.Cancel(); _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; }); }));
             card.Children.Add(more);
         }
         else
         {
-            // sign in or create an account
-            var seg = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var (id, label) in new[] { ("signin", "Sign in"), ("register", "Create an account") })
+            card.Children.Add(Ui.Text("Sign in with your SurveyX Digital account, or create one for free. One account works on surveyxdigital.com and in all our programs, and the programs you open from here are signed in for you.", 13, _t.Muted, wrap: true));
+            card.Children.Add(StretchSegments([("signin", "Sign in"), ("register", "Create an account")], _accountStep, id => { _accountStep = id; _accountInfo = ""; Render(); }));
+            if (_accountStep == "register") card.Children.Add(Boxed(_nameBox, "Your name"));
+            card.Children.Add(Boxed(_emailBox, "Email"));
+            card.Children.Add(Boxed(_passwordBox, _accountStep == "register" ? "Password (at least 8 characters)" : "Password"));
+            if (_accountStep == "register") card.Children.Add(Boxed(_companyBox, "Company (optional)"));
+            card.Children.Add(Wide(Ui.Filled(_t, _accountBusy ? "Please wait…" : _accountStep == "signin" ? "Sign in" : "Create the account", null, (_, _) =>
             {
-                bool on = _accountStep == id;
-                var b = new Button
-                {
-                    Content = Ui.Text(label, 13, on ? _t.OnAction : _t.Ink, on ? FontWeights.SemiBold : FontWeights.Normal),
-                    Background = B(on ? _t.Action : _t.Card), BorderBrush = B(on ? _t.Action : _t.Line), BorderThickness = new Thickness(1),
-                    Padding = new Thickness(18, 6, 18, 7), CornerRadius = id == "signin" ? new CornerRadius(999, 0, 0, 999) : new CornerRadius(0, 999, 999, 0),
-                    Margin = new Thickness(id == "signin" ? 0 : -1, 0, 0, 0),
-                };
-                b.Click += (_, _) => { _accountStep = id; _accountInfo = ""; Render(); };
-                seg.Children.Add(b);
-            }
-            card.Children.Add(seg);
-            TextBox? name = null, company = null;
-            if (_accountStep == "register") card.Children.Add(name = Field("Your name", ""));
-            var email = Field("Email", "name@company.com");
-            card.Children.Add(email);
-            var password = new PasswordBox { Header = "Password", PlaceholderText = _accountStep == "register" ? "At least 8 characters" : "", CornerRadius = new CornerRadius(8) };
-            card.Children.Add(password);
-            if (_accountStep == "register") card.Children.Add(company = Field("Company (optional)", ""));
-            card.Children.Add(Ui.Filled(_t, _accountBusy ? "Please wait…" : _accountStep == "signin" ? "Sign in" : "Create the account", null, (_, _) =>
-            {
-                string e = email.Text.Trim(), p = password.Password;
+                string e = _emailBox.Text.Trim(), p = _passwordBox.Password;
                 _ = AccountAsync(async () =>
                 {
                     if (e.Length == 0 || p.Length == 0) return "Type your email and password.";
                     var outcome = _accountStep == "signin"
                         ? await c.LoginAsync(e, p, _life.Token)
-                        : await c.RegisterAsync(name!.Text.Trim(), e, p, string.IsNullOrWhiteSpace(company!.Text) ? null : company.Text.Trim(), _life.Token);
+                        : await c.RegisterAsync(_nameBox.Text.Trim(), e, p, string.IsNullOrWhiteSpace(_companyBox.Text) ? null : _companyBox.Text.Trim(), _life.Token);
+                    if (outcome.Action is SessionAction.Completed or SessionAction.VerificationRequired) _passwordBox.Password = "";
                     return outcome.Action == SessionAction.VerificationRequired ? null : Failure(outcome);
                 });
-            }, enabled: !_accountBusy));
-            card.Children.Add(Ui.Outlined(_t, "Sign in with the browser (Google)", "\uE774", (_, _) => _ = StartDeviceAsync(c), enabled: !_accountBusy));
-            var forgot = new HyperlinkButton { Content = "Forgot the password?", Padding = new Thickness(0) };
-            forgot.Click += (_, _) => _ = AccountAsync(async () =>
+            }, enabled: !_accountBusy)));
+            var browser = Ui.Outlined(_t, "Sign in with the browser (Google)", ToolkitTheme.OpenInBrowserIcon, (_, _) => _ = StartDeviceAsync(c), enabled: !_accountBusy);
+            card.Children.Add(Wide(browser));
+            var forgot = Ui.Quiet(_t, "Forgot the password?", null, (_, _) => _ = AccountAsync(async () =>
             {
-                if (email.Text.Trim().Length == 0) return "Type your email first.";
-                await c.ForgotPasswordAsync(email.Text.Trim(), _life.Token);
+                if (_emailBox.Text.Trim().Length == 0) return "Type your email first.";
+                await c.ForgotPasswordAsync(_emailBox.Text.Trim(), _life.Token);
                 return "If that email has an account, a link to set a new password is on its way.";
-            });
+            }));
+            forgot.HorizontalAlignment = HorizontalAlignment.Left;
             card.Children.Add(forgot);
         }
-        if (_accountInfo.Length > 0) card.Children.Add(Ui.Text(_accountInfo, 13, _t.Ink, wrap: true));
-        page.Children.Add(Ui.Card(_t, card, padding: new Thickness(24)));
-        page.Children.Add(Ui.Text("Your sign-in is kept on this PC, encrypted for your Windows account. Sign out removes it.", 12.5, _t.Muted, wrap: true));
-        return page;
+        if (_accountInfo.Length > 0) card.Children.Add(Ui.Notice(_t, _accountInfo));
+        return Ui.Card(_t, card, padding: new Thickness(16), raised: false);
     }
 
-    private TextBox Field(string header, string placeholder) => new() { Header = header, PlaceholderText = placeholder, CornerRadius = new CornerRadius(8) };
+    private static Button Wide(Button b)
+    {
+        b.HorizontalAlignment = HorizontalAlignment.Stretch;
+        if (b.Content is StackPanel row) row.HorizontalAlignment = HorizontalAlignment.Center;
+        b.HorizontalContentAlignment = HorizontalAlignment.Center;
+        return b;
+    }
+
+    /// <summary>Two choices across the whole card, the chosen one navy (sign_in_card.dart's SegmentedButton).</summary>
+    private UIElement StretchSegments(IReadOnlyList<(string Id, string Label)> parts, string chosen, Action<string> pick)
+    {
+        var g = new Grid();
+        for (int i = 0; i < parts.Count; i++)
+        {
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var (id, label) = parts[i];
+            bool on = id == chosen, first = i == 0, last = i == parts.Count - 1;
+            var b = new Button
+            {
+                Content = Ui.Text(label, 13, on ? _t.OnAction : _t.Ink, FontWeights.Medium),
+                Background = B(on ? _t.Action : _t.CardSoft), BorderBrush = B(on ? _t.Action : _t.Line),
+                BorderThickness = new Thickness(first ? 1 : 0, 1, 1, 1), Height = 32, HorizontalAlignment = HorizontalAlignment.Stretch,
+                CornerRadius = first ? new CornerRadius(16, 0, 0, 16) : last ? new CornerRadius(0, 16, 16, 0) : new CornerRadius(0),
+            };
+            b.Resources["ButtonBackgroundPointerOver"] = B(on ? _t.Action : Blend(_t.CardSoft, _t.Ink, 0.05));
+            b.Resources["ButtonBackgroundPressed"] = B(on ? _t.Action : Blend(_t.CardSoft, _t.Ink, 0.08));
+            b.Resources["ButtonBorderBrushPointerOver"] = B(on ? _t.Action : _t.Line);
+            b.Click += (_, _) => pick(id);
+            Grid.SetColumn(b, i);
+            g.Children.Add(b);
+        }
+        return g;
+    }
 
     private static string? Failure(SessionOutcome o) => o.Action switch
     {

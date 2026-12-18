@@ -153,7 +153,8 @@ internal sealed class ToolkitTheme
     public static string MapIcon(string glyph) => Material.TryGetValue(glyph, out int code) ? Cp(code) : glyph;
 
     /// <summary>Icons that have no Segoe twin.</summary>
-    public static readonly string SystemUpdate = Cp(0xf020b), Rocket = Cp(0xf0372), VerifiedUser = Cp(0xf47d), UnfoldMore = Cp(0xf0263);
+    public static readonly string SystemUpdate = Cp(0xf020b), Rocket = Cp(0xf0372), VerifiedUser = Cp(0xf47d), UnfoldMore = Cp(0xf0263),
+        BugReport = Cp(0xef04), OpenInBrowserIcon = Cp(0xf0031), Gavel = Cp(0xf0c0), NewReleases = Cp(0xf20e), Groups = Cp(0xf0db);
 
     public ElementTheme ElementTheme => Dark ? ElementTheme.Dark : ElementTheme.Light;
 }

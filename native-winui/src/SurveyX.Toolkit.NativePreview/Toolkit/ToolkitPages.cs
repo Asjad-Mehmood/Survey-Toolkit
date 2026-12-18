@@ -23,7 +23,7 @@ internal sealed partial class ToolkitWindow
     {
         var tool = _model.Tools.FirstOrDefault(t => t.Id == id) ?? BuiltInTools.All.First(t => t.Id == id);
         if (WebWorkspacePolicy.PathFor(id) is not null) return Kept("web:" + id, () => new WebAppView(this, id, tool.Name));
-        return Scroll(ProgramPanel(tool));
+        return ProgramPage(tool);
     }
 
     // ------------------------------------------------------------------ a web app inside the window
@@ -49,39 +49,26 @@ internal sealed partial class ToolkitWindow
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             Background = B(t.Background);
-            var bar = new Grid { Padding = new Thickness(16, 10, 16, 10), ColumnSpacing = 8, Background = B(t.Card), BorderBrush = B(t.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-            title.Children.Add(Ui.IconTile(t, id, 30));
-            title.Children.Add(Ui.Text(name, 16, t.Ink, FontWeights.SemiBold));
-            bar.Children.Add(title);
             _status = Ui.Text("", 12, t.Muted);
-            _status.VerticalAlignment = VerticalAlignment.Center;
-            _status.Margin = new Thickness(12, 0, 0, 0);
-            Grid.SetColumn(_status, 1);
-            bar.Children.Add(_status);
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            actions.Children.Add(Ui.IconButton(t, "\uE72B", "Back", (_, _) => { if (_web?.CoreWebView2?.CanGoBack == true) _web.CoreWebView2.GoBack(); }));
-            actions.Children.Add(Ui.IconButton(t, "\uE72C", "Reload", (_, _) => _web?.CoreWebView2?.Reload()));
-            actions.Children.Add(Ui.IconButton(t, "\uE8A7", "Open in your browser", (_, _) => WindowsToolHost.OpenInBrowser(_web?.Source?.AbsoluteUri is { } u && WebWorkspacePolicy.CanNavigate(u) ? u : WebWorkspacePolicy.EntryFor(id).AbsoluteUri)));
-            var tool = w._model.Tools.FirstOrDefault(x => x.Id == id);
-            if (tool is not null && w._model.InstalledOf(id)?.Program is not null)
-                actions.Children.Add(Ui.Outlined(t, "Windows app", "\uE7F4", (_, _) => _ = w.OpenProgramAsync(tool)));
-            Grid.SetColumn(actions, 2);
-            bar.Children.Add(actions);
+            var actions = new List<UIElement>
+            {
+                Ui.IconButton(t, "\uE72B", "Back", (_, _) => { if (_web?.CoreWebView2?.CanGoBack == true) _web.CoreWebView2.GoBack(); }),
+                Ui.IconButton(t, "\uE72C", "Reload", (_, _) => _web?.CoreWebView2?.Reload()),
+                Ui.IconButton(t, "\uE8A7", "Open in your browser", (_, _) => WindowsToolHost.OpenInBrowser(_web?.Source?.AbsoluteUri is { } u && WebWorkspacePolicy.CanNavigate(u) ? u : WebWorkspacePolicy.EntryFor(id).AbsoluteUri)),
+            };
+            var bar = Ui.PageHeader(t, name, ToolGlyph(id), actions, _status);
             Children.Add(bar);
 
             if (PreviewBootDiagnostics.Enabled)
             {
                 // the CI screenshot: no browser, no network
-                var note = Ui.Card(t, Ui.Text($"{name} opens here from surveyxdigital.com, signed in to your Toolkit account.", 14, t.Muted, wrap: true));
-                note.Margin = new Thickness(28);
-                note.VerticalAlignment = VerticalAlignment.Top;
+                var note = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 480 };
+                note.Children.Add(Ui.Notice(t, $"{name} opens here from surveyxdigital.com, signed in to your Toolkit account."));
+                var or = Ui.Text("Or use the app in your browser, or as a Windows program from Home.", 12.5, t.Muted, wrap: true);
+                or.TextAlignment = TextAlignment.Center;
+                note.Children.Add(or);
                 Grid.SetRow(note, 1);
                 Children.Add(note);
-                return;
             }
             _web = new WebView2 { DefaultBackgroundColor = t.Background };
             Grid.SetRow(_web, 1);
@@ -144,117 +131,160 @@ internal sealed partial class ToolkitWindow
 
     // ------------------------------------------------------------------ Auto Drafting, Project Folder Manager, RoadPro
 
-    private UIElement ProgramPanel(FeedTool t)
+    /// <summary>A program in the sidebar that is not a web app: its page with the header, its card and help.
+    /// RoadPro's is roadpro_panel.dart: the card, Start AutoCAD and Help on the left, every command on the right.</summary>
+    private FrameworkElement ProgramPage(FeedTool t)
     {
-        var s = _model.StateOfTool(t);
         var installed = _model.InstalledOf(t.Id);
-        var page = new StackPanel { Spacing = 18, MaxWidth = 1100, Margin = new Thickness(0, 24, 0, 0) };
-
-        var head = new Grid { ColumnSpacing = 18 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.Children.Add(Ui.IconTile(_t, t.Id, 64));
-        var names = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        nameRow.Children.Add(Ui.Text(Apps.First(a => a.Id == t.Id).Name, 26, _t.Ink, FontWeights.Bold, family: Display));
-        { var tag = Ui.Tag(_t, s.Label(), Dot(s)); tag.VerticalAlignment = VerticalAlignment.Center; nameRow.Children.Add(tag); }
-        names.Children.Add(nameRow);
-        names.Children.Add(Ui.Text($"{t.Platform} · {VersionLine(t, s)}", 13.5, _t.Muted));
-        Grid.SetColumn(names, 1);
-        head.Children.Add(names);
-        page.Children.Add(head);
-
-        // what to do now
-        var act = new StackPanel { Spacing = 12 };
-        act.Children.Add(Ui.Text(t.Id switch
+        var left = new StackPanel { Spacing = 14 };
+        left.Children.Add(ToolCard(t));
+        double width = Math.Max(320, _width - SidebarWidth - 32);
+        bool wide = Math.Min(1100, width) >= 860;
+        UIElement content;
+        if (t.Id == "roadpro")
         {
-            "auto-draft" => "Coded survey points into a finished drawing: lines, symbols, levels, contours and sections, saved as DXF, PDF or LandXML.",
-            "folder-manager" => "Every job filed the same way: project folders made to your structure in one click, and up to four panes to move files between jobs.",
-            "roadpro" => "Road centrelines, profiles, superelevation, transitions and quantities inside AutoCAD, with a Civil 3D link.",
-            _ => t.Platform,
-        }, 14, _t.Ink, wrap: true));
-        if (_model.JobTool == t.Id) act.Children.Add(JobBar());
-        else if (_model.Results.TryGetValue(t.Id, out var r)) act.Children.Add(ResultBox(r));
-        if (installed?.Note is { } note) act.Children.Add(Ui.Text(note, 12.5, _t.Muted, wrap: true));
-        act.Children.Add(CardButtons(t, s, installed));
-        if (t.Id is "auto-draft" && installed?.Program is not null)
-            act.Children.Add(Ui.Text("It opens signed in to your Toolkit account, in its own window.", 12, _t.Muted));
-        page.Children.Add(Ui.Card(_t, act, padding: new Thickness(24)));
-
-        if (t.Id == "roadpro") RoadProSections(page, installed);
-        page.Children.Add(DetailsCard(t, installed));
+            left.Children.Add(RoadProStart(installed));
+            left.Children.Add(Ui.Section(_t, "Help", Wrap(
+                Ui.Outlined(_t, "User guide", "\uE736", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Guide)),
+                Ui.Outlined(_t, "Shortcut keys", "\uE765", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Shortcuts)),
+                Ui.Outlined(_t, "RoadPro page", "\uE774", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Page)))));
+            var commands = RoadProCommands();
+            if (wide)
+            {
+                var g = new Grid { ColumnSpacing = 14 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Star) });
+                g.Children.Add(left);
+                Grid.SetColumn((FrameworkElement)commands, 1);
+                g.Children.Add(commands);
+                content = g;
+            }
+            else
+            {
+                left.Children.Add(commands);
+                content = left;
+            }
+        }
+        else
+        {
+            left.Children.Add(ProgramOpen(t, installed));
+            left.Children.Add(Ui.Section(_t, "Help", Wrap(
+                Ui.Outlined(_t, "User guide", "\uE736", (_, _) => WindowsToolHost.OpenInBrowser(t.Page)),
+                t.Notes is { } notes ? Ui.Outlined(_t, "What's new", "\uE789", (_, _) => WindowsToolHost.OpenInBrowser(notes)) : null)));
+            content = left;
+        }
+        var app = Apps.First(a => a.Id == t.Id);
+        var page = new Grid();
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        page.Children.Add(Ui.PageHeader(_t, app.Name, ToolGlyph(t.Id)));
+        var wrap = new Border { MaxWidth = t.Id == "roadpro" ? 1100 : 760, Child = content, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var scroll = Scroll(wrap, new Thickness(16, 18, 16, 28));
+        Grid.SetRow(scroll, 1);
+        page.Children.Add(scroll);
         return page;
     }
 
-    private UIElement DetailsCard(FeedTool t, Installed? installed)
+    /// <summary>Buttons in a row that wraps (nulls left out).</summary>
+    private static UIElement Wrap(params UIElement?[] items)
     {
-        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        int row = 0;
-        void Line(string label, string? value)
-        {
-            if (string.IsNullOrEmpty(value)) return;
-            Ui.Place(grid, Ui.Text(label, 13, _t.Muted), row, 0);
-            var v = Ui.Text(value, 13, _t.Ink, wrap: true);
-            v.IsTextSelectionEnabled = true;
-            Ui.Place(grid, v, row++, 1);
-        }
-        Line("Installed", installed?.Version);
-        Line("Latest", t.Version);
-        Line("Released", t.Released is { } r && DateTimeOffset.TryParse(r, out var d) ? d.ToLocalTime().ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : null);
-        Line("Folder", installed?.Folder);
-        Line("Updates", installed is { Found: true } ? _model.ModeOf(t.Id).Label() : null);
-        Line("Download", t.Download is { } dl ? $"{dl.File}{(dl.Size is long n ? $" · {n / 1048576.0:0.0} MB" : "")} · SHA-256 checked" : null);
-        Line("Needs", t.Install.Needs);
-        var body = new StackPanel { Spacing = 14 };
-        body.Children.Add(Ui.Text("Details", 15, _t.Ink, FontWeights.SemiBold));
-        body.Children.Add(grid);
-        return Ui.Card(_t, body);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        foreach (var i in items) if (i is not null) row.Children.Add(i);
+        return new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled };
     }
 
-    private void RoadProSections(StackPanel page, Installed? installed)
+    /// <summary>Auto Drafting and Project Folder Manager run as their own programs: how to open them.</summary>
+    private UIElement ProgramOpen(FeedTool t, Installed? installed)
     {
-        // AutoCAD
-        var cad = new StackPanel { Spacing = 10 };
-        cad.Children.Add(Ui.Text("Use it in AutoCAD", 15, _t.Ink, FontWeights.SemiBold));
-        cad.Children.Add(Ui.Text(!_model.HasAutocad
-            ? "AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2014 or newer (not AutoCAD LT)."
-            : installed is { Found: true }
-                ? "Start AutoCAD: RoadPro loads by itself. In AutoCAD, type RDP to build a road. RDHELP lists every command."
-                : "Install RoadPro first (above): AutoCAD then loads it by itself.", 13.5, _t.Ink, wrap: true));
-        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        links.Children.Add(Ui.Outlined(_t, "User guide", "\uE736", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Guide)));
-        links.Children.Add(Ui.Outlined(_t, "Shortcut keys", "\uE765", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Shortcuts)));
-        links.Children.Add(Ui.Outlined(_t, "RoadPro page", "\uE71B", (_, _) => WindowsToolHost.OpenInBrowser(RoadProIntegration.Page)));
-        cad.Children.Add(links);
-        page.Children.Add(Ui.Card(_t, cad));
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(Ui.Text(t.Id switch
+        {
+            "auto-draft" => "Coded survey points into a finished drawing: lines, symbols, levels, contours and sections, saved as DXF, PDF or LandXML.",
+            "folder-manager" => "Every job filed the same way: project folders made to your structure in one click, and up to four panes to move files between jobs.",
+            _ => t.Platform,
+        }, 13, _t.Ink, wrap: true));
+        if (installed?.Program is not null)
+        {
+            body.Children.Add(Ui.Text(t.Id == "auto-draft" ? "It opens in its own window, signed in to your Toolkit account." : "It opens in its own window.", 12.5, _t.Muted, wrap: true));
+            var open = Ui.Filled(_t, "Open " + Apps.First(a => a.Id == t.Id).Name, "\uE8A7", (_, _) => _ = OpenProgramAsync(t));
+            open.HorizontalAlignment = HorizontalAlignment.Left;
+            body.Children.Add(open);
+        }
+        else body.Children.Add(Ui.Notice(_t, "Install it first (above): then it opens from here and from Home."));
+        return Ui.Section(_t, "Open it", body);
+    }
 
-        // every command, searchable; pressing one copies it
+    private UIElement RoadProStart(Installed? installed)
+    {
+        var body = new StackPanel { Spacing = 10 };
+        if (!_model.HasAutocad)
+            body.Children.Add(Ui.Notice(_t, "AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2014 or newer (not AutoCAD LT).", warn: true));
+        else
+        {
+            if (installed is not { Found: true }) body.Children.Add(Ui.Notice(_t, "Install RoadPro first (above): AutoCAD then loads it by itself."));
+            body.Children.Add(Ui.Text("In AutoCAD, type RDP to build a road. RDHELP lists every command.", 13, _t.Muted, wrap: true));
+        }
+        return Ui.Section(_t, "Start AutoCAD", body);
+    }
+
+    /// <summary>Every RoadPro command, searchable; pressing one copies it.</summary>
+    private UIElement RoadProCommands()
+    {
         var reference = RoadProReferenceCache.Read() ?? RoadProIntegration.BuiltIn;
-        var commands = new StackPanel { Spacing = 10 };
-        commands.Children.Add(Ui.Text($"Commands ({reference.Commands.Length})", 15, _t.Ink, FontWeights.SemiBold));
-        var search = new TextBox { PlaceholderText = $"Search {reference.Commands.Length} commands: junction, taper, report…", Text = _roadproQuery, CornerRadius = new CornerRadius(10) };
-        var list = new StackPanel { Spacing = 2 };
+        var body = new StackPanel();
+        var search = new TextBox
+        {
+            PlaceholderText = $"Search {reference.Commands.Length} commands: junction, taper, report…", Text = _roadproQuery,
+            FontSize = 13, FontFamily = ToolkitTheme.Text, Height = 32, MinHeight = 32, CornerRadius = new CornerRadius(8), Padding = new Thickness(38, 6, 10, 5),
+            Background = B(_t.Card), BorderBrush = B(_t.Line), VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        search.Resources["TextControlBorderBrushPointerOver"] = B(_t.Line);
+        search.Resources["TextControlBorderBrushFocused"] = B(_t.Action);
+        search.Resources["TextControlBackgroundFocused"] = B(_t.Card);
+        search.Resources["TextControlBackgroundPointerOver"] = B(_t.Card);
+        var host = new Grid();
+        host.Children.Add(search);
+        var icon = Ui.Glyph("\uE721", 18, _t.Muted);
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.Margin = new Thickness(11, 0, 0, 0);
+        icon.IsHitTestVisible = false;
+        host.Children.Add(icon);
+        body.Children.Add(host);
+        var hint = Ui.Text("Press a command to copy it.", 12.5, _t.Muted);
+        hint.Margin = new Thickness(0, 6, 0, 6);
+        body.Children.Add(hint);
+        var list = new StackPanel();
         void Fill()
         {
             list.Children.Clear();
             var found = reference.Commands.Where(c => _roadproQuery.Length == 0 || c.Shortcut.Contains(_roadproQuery, StringComparison.OrdinalIgnoreCase) ||
-                c.FullName.Contains(_roadproQuery, StringComparison.OrdinalIgnoreCase) || c.Description.Contains(_roadproQuery, StringComparison.OrdinalIgnoreCase)).Take(60).ToList();
-            if (found.Count == 0) list.Children.Add(Ui.Text($"No command matches \"{_roadproQuery}\".", 13, _t.Muted));
+                c.FullName.Contains(_roadproQuery, StringComparison.OrdinalIgnoreCase) || c.Description.Contains(_roadproQuery, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count == 0)
+            {
+                var none = Ui.Text($"No command matches \"{_roadproQuery}\".", 13, _t.Muted);
+                none.Margin = new Thickness(0, 12, 0, 12);
+                list.Children.Add(none);
+            }
             foreach (var c in found)
             {
-                var g = new Grid { ColumnSpacing = 14 };
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+                var g = new Grid { ColumnSpacing = 12 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                g.Children.Add(Ui.Text(c.Shortcut, 13, _t.Ink, FontWeights.Bold, family: Mono));
-                var text = new StackPanel();
-                text.Children.Add(Ui.Text(c.FullName, 13, _t.Ink, FontWeights.SemiBold));
-                text.Children.Add(Ui.Text(c.Description, 12.5, _t.Muted, wrap: true));
+                var chip = new Border
+                {
+                    MinWidth = 84, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(7), Background = B(_t.CardSoft),
+                    BorderBrush = B(_t.Line), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock { Text = c.Shortcut, FontSize = 13, FontFamily = MonoFont(FontWeights.Bold), FontWeight = FontWeights.Bold, Foreground = B(_t.Ink), HorizontalAlignment = HorizontalAlignment.Center },
+                };
+                g.Children.Add(chip);
+                var text = new StackPanel { Spacing = 2 };
+                text.Children.Add(Ui.Text(c.FullName, 12, _t.Muted, FontWeights.SemiBold));
+                text.Children.Add(Ui.Text(c.Description, 13, _t.Ink, wrap: true));
                 Grid.SetColumn(text, 1);
                 g.Children.Add(text);
-                var b = new Button { Content = g, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = B(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(8) };
-                b.Resources["ButtonBackgroundPointerOver"] = B(_t.CardSoft);
+                var b = new Button { Content = g, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = B(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6, 9, 6, 9), CornerRadius = new CornerRadius(10) };
+                b.Resources["ButtonBackgroundPointerOver"] = B(Blend(_t.Card, _t.Ink, 0.05));
+                b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
                 ToolTipService.SetToolTip(b, "Copy " + c.Shortcut);
                 b.Click += (_, _) =>
                 {
@@ -267,148 +297,158 @@ internal sealed partial class ToolkitWindow
         }
         search.TextChanged += (_, _) => { _roadproQuery = search.Text.Trim(); Fill(); };
         Fill();
-        commands.Children.Add(search);
-        commands.Children.Add(Ui.Text("Press a command to copy it.", 12.5, _t.Muted));
-        commands.Children.Add(list);
-        page.Children.Add(Ui.Card(_t, commands));
+        body.Children.Add(list);
+        return Ui.Section(_t, "Commands", body);
     }
 
-    // ------------------------------------------------------------------ Settings
+    // ------------------------------------------------------------------ Settings (settings_screen.dart)
 
-    private UIElement SettingsPage()
+    private FrameworkElement SettingsScreen()
     {
-        var page = new StackPanel { Spacing = 18, MaxWidth = 900 };
-        page.Children.Add(Ui.Text("Settings", 26, _t.Ink, FontWeights.Bold, family: Display));
+        var page = new StackPanel { Spacing = 22, MaxWidth = 760 };
+        string mode = _store.Read(ThemeKey) ?? "system";
+        page.Children.Add(Ui.Panel(_t, "Appearance", [
+            Ui.Row(_t, "Theme", Ui.Segments(_t, [("system", "As Windows"), ("light", "Light"), ("dark", "Dark")], mode, m => { _store.Write(ThemeKey, m); _t = new ToolkitTheme(DarkFor(m)); Render(); })),
+            Ui.Row(_t, "Small sidebar", Toggle(_store.Read(SidebarKey) == "small", on => { _store.Write(SidebarKey, on ? "small" : "full"); Render(); }), "Only the icons, for more room"),
+        ]));
 
-        var look = new StackPanel { Spacing = 12 };
-        look.Children.Add(Ui.Text("Appearance", 15, _t.Ink, FontWeights.SemiBold));
-        var themeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var (dark, label) in new[] { (false, "Light"), (true, "Dark") })
-            themeRow.Children.Add(_t.Dark == dark
-                ? Ui.Filled(_t, label, dark ? "\uE708" : "\uE706", null)
-                : Ui.Outlined(_t, label, dark ? "\uE708" : "\uE706", (_, _) => { _t = new ToolkitTheme(dark); _store.Write(ThemeKey, dark ? "dark" : "light"); Render(); }));
-        look.Children.Add(themeRow);
-        var compact = new ToggleSwitch { Header = "Small sidebar (icons only)", IsOn = _store.Read(SidebarKey) == "small" };
-        compact.Toggled += (_, _) => { _store.Write(SidebarKey, compact.IsOn ? "small" : "full"); Render(); };
-        look.Children.Add(compact);
-        page.Children.Add(Ui.Card(_t, look));
-
-        var start = new StackPanel { Spacing = 8 };
-        start.Children.Add(Ui.Text("Start with Windows", 15, _t.Ink, FontWeights.SemiBold));
+        // updates: when the Toolkit checks, start with Windows, and how each installed tool is updated
+        var rows = new List<UIElement>();
         var startState = PreviewStartup.Read();
-        var startSwitch = new ToggleSwitch
-        {
-            Header = "Open the Toolkit when I sign in to Windows, so updates are checked in the background",
-            IsOn = startState == PreviewStartup.State.Enabled,
-            IsEnabled = PreviewStartup.IsInstalled && startState is PreviewStartup.State.Enabled or PreviewStartup.State.Disabled,
-        };
-        startSwitch.Toggled += (_, _) => { if (!PreviewStartup.Set(startSwitch.IsOn)) startSwitch.IsOn = PreviewStartup.Read() == PreviewStartup.State.Enabled; };
-        start.Children.Add(startSwitch);
-        if (!PreviewStartup.IsInstalled)
-            start.Children.Add(Ui.Text("Available once the Toolkit is installed (not for a copy run from a download folder).", 12, _t.Muted, wrap: true));
-        else if (startState == PreviewStartup.State.Conflict)
-            start.Children.Add(Ui.Text("Another start-up entry with this name exists, so the Toolkit leaves it alone.", 12, _t.Muted, wrap: true));
-        page.Children.Add(Ui.Card(_t, start));
-
-        var updates = new StackPanel { Spacing = 12 };
-        updates.Children.Add(Ui.Text("Updates", 15, _t.Ink, FontWeights.SemiBold));
-        updates.Children.Add(Ui.Text("The Toolkit checks when it opens and every four hours while it is open. A tool set to Automatic is updated as soon as it is closed; Ask me shows Update on its card and waits for you.", 13, _t.Muted, wrap: true));
-        if (_auto?.LastCheck is { } last)
-            updates.Children.Add(Ui.Text($"Last checked {Ago(last)}." + (_auto.GaveUp.Count > 0 ? $" Stopped trying: {string.Join(", ", _auto.GaveUp.Keys.Select(id => _model.Tools.FirstOrDefault(t => t.Id == id)?.Name ?? id))}." : ""), 12, _t.Muted, wrap: true));
+        bool startKnown = PreviewStartup.IsInstalled && startState is PreviewStartup.State.Enabled or PreviewStartup.State.Disabled;
+        var startToggle = Toggle(startState == PreviewStartup.State.Enabled, on => { if (!PreviewStartup.Set(on)) Render(); }, startKnown);
+        rows.Add(Ui.Row(_t, "Start with Windows and keep running in the tray", startToggle,
+            !PreviewStartup.IsInstalled ? "Available once the Toolkit is installed (not for a copy run from a download folder)."
+            : startState == PreviewStartup.State.Conflict ? "Another start-up entry with this name exists, so the Toolkit leaves it alone."
+            : startState == PreviewStartup.State.Enabled ? "The Toolkit opens when you sign in to Windows, so updates go on." : "Off: updates happen only while the Toolkit is open."));
         var installedTools = _model.Tools.Where(t => _model.InstalledOf(t.Id) is { Found: true }).ToList();
-        if (installedTools.Count == 0) updates.Children.Add(Ui.Text("Once a tool is installed, choose here how it is updated.", 13, _t.Muted));
         foreach (var t in installedTools)
         {
-            var g = new Grid { ColumnSpacing = 12 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(Ui.IconTile(_t, t.Id, 30));
-            var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            names.Children.Add(Ui.Text(t.Name, 13.5, _t.Ink, FontWeights.SemiBold));
-            if (t.Install.OpensAfterSilentInstall) names.Children.Add(Ui.Text("When you open it from the Toolkit", 12, _t.Muted));
-            Grid.SetColumn(names, 1);
-            g.Children.Add(names);
-            var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            foreach (var m in new[] { UpdateMode.Automatic, UpdateMode.Ask })
-                modes.Children.Add(_model.ModeOf(t.Id) == m ? Ui.Filled(_t, m.Label()) : Ui.Outlined(_t, m.Label(), null, (_, _) => _model.SetMode(t.Id, m)));
-            Grid.SetColumn(modes, 2);
-            g.Children.Add(modes);
-            updates.Children.Add(g);
+            var m = _model.ModeOf(t.Id);
+            rows.Add(Ui.Row(_t, t.Name, Ui.Segments(_t, [("automatic", UpdateMode.Automatic.Label()), ("ask", UpdateMode.Ask.Label())], m == UpdateMode.Automatic ? "automatic" : "ask",
+                id => _model.SetMode(t.Id, id == "automatic" ? UpdateMode.Automatic : UpdateMode.Ask)),
+                t.Install.OpensAfterSilentInstall && m == UpdateMode.Automatic ? "When you open it from the Toolkit" : null));
         }
-        page.Children.Add(Ui.Card(_t, updates));
+        if (installedTools.Count == 0)
+        {
+            var none = Ui.Text("Once a tool is installed, choose here how it is updated.", 12.5, _t.Muted, wrap: true);
+            none.Margin = new Thickness(14);
+            rows.Add(none);
+        }
+        if (_auto?.LastCheck is { } last)
+        {
+            var when = Ui.Text($"Last checked {Ago(last)}." + (_auto.GaveUp.Count > 0 ? $" Stopped trying: {string.Join(", ", _auto.GaveUp.Keys.Select(id => _model.Tools.FirstOrDefault(t => t.Id == id)?.Name ?? id))}." : ""), 12, _t.Muted, wrap: true);
+            when.Margin = new Thickness(14, 10, 14, 10);
+            rows.Add(when);
+        }
+        page.Children.Add(Ui.Panel(_t, "Updates", rows,
+            "The Toolkit checks when it opens and every 4 hours while it runs. A tool set to Automatic is updated as soon as it is closed, and a Windows notification says so.",
+            _auto?.Updating == true ? new ProgressRing { IsActive = true, Width = 14, Height = 14 } : null));
 
-        var files = new StackPanel { Spacing = 12 };
-        files.Children.Add(Ui.Text("Files on this PC", 15, _t.Ink, FontWeights.SemiBold));
+        if (Who is { } who)
+            page.Children.Add(Ui.Panel(_t, "Account", [
+                Ui.Row(_t, who.Name, Ui.Outlined(_t, "Sign out", "\uF3B1", (_, _) => _ = SignOutAsync()), who.Email),
+            ]));
+
         var places = Places.FromEnvironment();
-        var fileRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        fileRow.Children.Add(Ui.Outlined(_t, "Downloads folder", "\uE838", (_, _) => { Directory.CreateDirectory(places.Downloads); OpenFolder(places.Downloads); }));
-        fileRow.Children.Add(Ui.Outlined(_t, "Support log", "\uE7C3", (_, _) => { if (File.Exists(places.Log)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(places.Log) { UseShellExecute = true })?.Dispose(); }));
-        files.Children.Add(fileRow);
-        files.Children.Add(Ui.Text("Installers are checked and then deleted after use. The log lists every install, update and removal, for support.", 12.5, _t.Muted, wrap: true));
-        page.Children.Add(Ui.Card(_t, files));
+        page.Children.Add(Ui.Panel(_t, "About", [
+            Ui.Row(_t, "Survey Toolkit", Ui.Quiet(_t, "surveyxdigital.com/toolkit", null, (_, _) => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/toolkit")), $"Version {PreviewBuild.Version} · SurveyX Digital"),
+            Ui.Row(_t, "Help and support", Ui.Outlined(_t, "Help", "\uE897", (_, _) => _ = ShowHelpAsync()), "What's new, the guide, Report a problem, the support log and the open-source licences"),
+            Ui.Row(_t, "Files on this PC", Ui.Outlined(_t, "Downloads folder", "\uE838", (_, _) => { Directory.CreateDirectory(places.Downloads); OpenFolder(places.Downloads); }), "Installers are checked and then deleted after use"),
+        ]));
 
-        var about = new StackPanel { Spacing = 6 };
-        about.Children.Add(Ui.Text("About", 15, _t.Ink, FontWeights.SemiBold));
-        about.Children.Add(Ui.Text($"Survey Toolkit {PreviewBuild.Version} · C# and WinUI 3 · {PreviewBuild.Channel}", 13, _t.Ink));
-        about.Children.Add(Ui.Text("© SurveyX Digital · surveyxdigital.com", 12.5, _t.Muted));
-        page.Children.Add(Ui.Card(_t, about));
-        return page;
+        var g = new Grid();
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(Ui.PageHeader(_t, "Settings"));
+        var scroll = Scroll(page, new Thickness(24, 22, 24, 28));
+        Grid.SetRow(scroll, 1);
+        g.Children.Add(scroll);
+        return g;
     }
 
-    // ------------------------------------------------------------------ Help
-
-    private UIElement HelpPage()
+    /// <summary>A switch with no words beside it (the row says what it is).</summary>
+    private ToggleSwitch Toggle(bool on, Action<bool> changed, bool enabled = true)
     {
-        var page = new StackPanel { Spacing = 18, MaxWidth = 900 };
-        page.Children.Add(Ui.Text("Help", 26, _t.Ink, FontWeights.Bold, family: Display));
-        var grid = Ui.Columns(_width >= 900 ? 2 : 1, 14);
-        var items = new (string Title, string Text, string Glyph, string Url)[]
-        {
-            ("Help centre", "Answers to common questions, and ask the SurveyX team.", "\uE897", "https://www.surveyxdigital.com/support"),
-            ("Guides", "Step-by-step survey how-tos: coordinates, traverses, LISP and more.", "\uE736", "https://www.surveyxdigital.com/guides"),
-            ("What's new", "Every program's release notes.", "\uE789", "https://www.surveyxdigital.com/whats-new"),
-            ("Community", "Ask, answer and share with working surveyors.", "\uE716", "https://www.surveyxdigital.com/surveying-community/join"),
-            ("Free tools", "16 survey calculators in your browser.", "\uE8EF", "https://www.surveyxdigital.com/tools"),
-            ("Contact us", "Write to the SurveyX team.", "\uE715", "https://www.surveyxdigital.com/contact"),
-        };
-        for (int i = 0; i < items.Length; i++)
-        {
-            var (title, text, glyph, url) = items[i];
-            var row = new Grid { ColumnSpacing = 14 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Background = B(WithAlpha(_t.Highlight, 0.1)), Child = Ui.Glyph(glyph, 17, _t.Highlight) });
-            var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            tx.Children.Add(Ui.Text(title, 14, _t.Ink, FontWeights.SemiBold));
-            tx.Children.Add(Ui.Text(text, 12.5, _t.Muted, wrap: true));
-            Grid.SetColumn(tx, 1);
-            row.Children.Add(tx);
-            var b = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = B(_t.Card), BorderBrush = B(_t.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(18, 14, 18, 14) };
-            b.Resources["ButtonBackgroundPointerOver"] = B(_t.CardSoft);
-            b.Click += (_, _) => WindowsToolHost.OpenInBrowser(url);
-            Ui.Place(grid, b, i / (_width >= 900 ? 2 : 1), i % (_width >= 900 ? 2 : 1));
-        }
-        page.Children.Add(grid);
+        var s = new ToggleSwitch { IsOn = on, IsEnabled = enabled, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, -4, -110, -4) };
+        s.Resources["ToggleSwitchFillOn"] = B(_t.Action);
+        s.Resources["ToggleSwitchFillOnPointerOver"] = B(_t.Action);
+        s.Resources["ToggleSwitchFillOff"] = B(_t.CardSoft);
+        s.Resources["ToggleSwitchStrokeOff"] = B(_t.Line);
+        s.Toggled += (_, _) => changed(s.IsOn);
+        return s;
+    }
 
-        var keys = new StackPanel { Spacing = 8 };
-        keys.Children.Add(Ui.Text("Good to know", 15, _t.Ink, FontWeights.SemiBold));
-        foreach (string line in new[]
+    // ------------------------------------------------------------------ Help (support/help.dart)
+
+    /// <summary>The Help box: what's new, the community, the guide, reporting a problem, the log and the licences.</summary>
+    private async Task ShowHelpAsync()
+    {
+        if (_root.XamlRoot is null) return;
+        var places = Places.FromEnvironment();
+        ContentDialog? dialog = null;
+        var list = new StackPanel { Spacing = 0 };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(8, 0, 8, 12) };
+        head.Children.Add(new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(10), Child = new Image { Source = Logo(), Width = 44, Height = 44 } });
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(Ui.Text("Survey Toolkit", 17, _t.Ink, FontWeights.Bold));
+        names.Children.Add(Ui.Text($"Version {PreviewBuild.Version} · SurveyX Digital", 12, _t.Muted));
+        head.Children.Add(names);
+        list.Children.Add(head);
+        void Item(string glyph, string label, string sub, Action act)
         {
-            "Search at the top finds a tool by name or by what it runs on.",
-            "A tool that is open is never updated: close it, and it is updated (or press Update again).",
-            "Excel to KML, Traverse and Slope open inside the Toolkit, signed in to your account. \"Open in your browser\" opens the same page outside.",
-            "Every install is checked against the SHA-256 the website publishes before it runs.",
-        })
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            row.Children.Add(Ui.Glyph("\uE73E", 12, _t.Rise));
-            var tb = Ui.Text(line, 13, _t.Ink, wrap: true);
-            tb.MaxWidth = 780;
-            row.Children.Add(tb);
-            keys.Children.Add(row);
+            var g = new Grid { ColumnSpacing = 16 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var icon = Ui.Glyph(glyph, 20, _t.Muted);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            g.Children.Add(icon);
+            var text = new StackPanel();
+            text.Children.Add(Ui.Text(label, 13, _t.Ink, FontWeights.SemiBold));
+            text.Children.Add(Ui.Text(sub, 12, _t.Muted, wrap: true));
+            Grid.SetColumn(text, 1);
+            g.Children.Add(text);
+            var b = new Button { Content = g, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = B(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(8, 8, 8, 8), CornerRadius = new CornerRadius(10) };
+            b.Resources["ButtonBackgroundPointerOver"] = B(Blend(_t.Card, _t.Ink, 0.05));
+            b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
+            b.Click += (_, _) => { dialog?.Hide(); act(); };
+            list.Children.Add(b);
         }
-        page.Children.Add(Ui.Card(_t, keys));
-        return page;
+        Item(ToolkitTheme.NewReleases, "What's new", "The changes in each version", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/whats-new/survey-toolkit"));
+        Item(ToolkitTheme.Groups, "Community", "Ask surveyors, and see answers from people who use Survey Toolkit", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/surveying-community/join"));
+        Item("\uE736", "User guide", "How to use Survey Toolkit", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/toolkit"));
+        Item("\uE765", "Keyboard shortcuts", "Ctrl+1 Home, Ctrl+2 to Ctrl+7 the apps, Ctrl+, Settings, F1 Help", () => { });
+        Item(ToolkitTheme.BugReport, "Report a problem", "Tell us what went wrong; the version is sent with it",
+            () => WindowsToolHost.OpenInBrowser($"https://www.surveyxdigital.com/contact?topic=problem&app={Uri.EscapeDataString("Survey Toolkit")}&version={Uri.EscapeDataString(PreviewBuild.Version)}&platform=Windows"));
+        Item("\uE838", "Support log", "The file to attach when you report a problem", () => { if (Directory.Exists(places.Toolkit)) OpenFolder(places.Toolkit); });
+        Item(ToolkitTheme.Gavel, "Open-source licences", "The free software Survey Toolkit is built with", () => _ = LicencesAsync());
+        dialog = new ContentDialog
+        {
+            XamlRoot = _root.XamlRoot,
+            Content = new ScrollViewer { Content = list, MaxWidth = 440 },
+            CloseButtonText = "Close",
+            RequestedTheme = _t.ElementTheme,
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = 480.0;
+        try { await dialog.ShowAsync(); }
+        catch (Exception) { } // one dialog at a time
+    }
+
+    /// <summary>The open-source licences: the fonts and icons inside, and what the Toolkit is built on.</summary>
+    private async Task LicencesAsync()
+    {
+        string fonts = "";
+        try { fonts = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "FONTS-NOTICE.txt")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        string text = fonts.Trim() + "\n\n.NET, the Windows App SDK (WinUI 3) and the WebView2 control\n  Copyright Microsoft Corporation. MIT License.";
+        var body = Ui.Text(text, 12.5, _t.Ink, wrap: true);
+        body.IsTextSelectionEnabled = true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = _root.XamlRoot, Title = "Open-source licences", Content = new ScrollViewer { Content = body, MaxHeight = 420 },
+            CloseButtonText = "Close", RequestedTheme = _t.ElementTheme,
+        };
+        try { await dialog.ShowAsync(); }
+        catch (Exception) { }
     }
 }

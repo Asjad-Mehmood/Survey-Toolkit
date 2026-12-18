@@ -63,7 +63,7 @@ internal sealed partial class ToolkitWindow : Window
             try { _oldSignIn = OldToolkit.ImportOnce(_store, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)).SignInToken; }
             catch (Exception) { }
         }
-        _t = new ToolkitTheme(_store.Read(ThemeKey) == "dark");
+        _t = new ToolkitTheme(DarkFor(_store.Read(ThemeKey) ?? "system"));
         // Inter for every control's text too (text boxes, menus, dialogs), as in the Flutter Toolkit
         try
         {
@@ -95,6 +95,7 @@ internal sealed partial class ToolkitWindow : Window
         if (!_sample && installer is not null) _auto = new AutoUpdater(_model, Notify);
         Content = _root;
         SizeToScreen();
+        Shortcuts();
         _root.SizeChanged += (_, e) =>
         {
             bool crossed = Breakpoint(e.NewSize.Width) != Breakpoint(_width);
@@ -124,7 +125,7 @@ internal sealed partial class ToolkitWindow : Window
             }
             catch (OperationCanceledException) { return; }
             catch (Exception) { }
-            finally { _oldSignIn = null; }
+            finally { _oldSignIn = null; _restored = true; }
             QueueRender();
         }
         if (_auto is null)
@@ -157,11 +158,33 @@ internal sealed partial class ToolkitWindow : Window
         {
             case "home-dark": _t = new ToolkitTheme(true); break;
             case "updates": _filter = "updates"; break;
-            case "home": case "settings": case "help": case "account": _route = capture; break;
+            case "home": case "settings": case "account": _route = capture; break;
+            case "help": _root.Loaded += (_, _) => _ = ShowHelpAsync(); break;
             default:
                 if (capture.StartsWith("tools/", StringComparison.Ordinal)) _route = capture["tools/".Length..];
                 break;
         }
+    }
+
+    /// <summary>The keys of the Flutter Toolkit: Ctrl+1 Home, Ctrl+2 to Ctrl+7 the apps, Ctrl+, Settings, F1 Help.</summary>
+    private void Shortcuts()
+    {
+        void Key(Windows.System.VirtualKey key, Windows.System.VirtualKeyModifiers mods, Action act)
+        {
+            var k = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = mods };
+            k.Invoked += (_, e) => { e.Handled = true; if (!NeedsSignIn) act(); };
+            _root.KeyboardAccelerators.Add(k);
+        }
+        var ctrl = Windows.System.VirtualKeyModifiers.Control;
+        Key(Windows.System.VirtualKey.Number1, ctrl, () => Navigate("home"));
+        for (int i = 0; i < Apps.Length; i++)
+        {
+            string id = Apps[i].Id;
+            Key(Windows.System.VirtualKey.Number2 + i, ctrl, () => Navigate(id));
+        }
+        Key((Windows.System.VirtualKey)188, ctrl, () => Navigate("settings"));
+        Key(Windows.System.VirtualKey.F1, Windows.System.VirtualKeyModifiers.None, () => _ = ShowHelpAsync());
+        _root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     /// <summary>Opens at 1400 × 900, or smaller on a smaller screen, centred.</summary>
@@ -177,7 +200,49 @@ internal sealed partial class ToolkitWindow : Window
         catch (Exception) { }
     }
 
-    private static int Breakpoint(double w) => w < 900 ? 0 : w < 1240 ? 1 : 2;
+    /// <summary>The window widths where the layout changes (the top bar, the sidebar, the banner's scene, the
+    /// side column, the number of card columns): a redraw is needed only when one is crossed.</summary>
+    private static readonly double[] Breaks = [696, 760, 900, 904, 1124, 1240, 1256, 1324, 1696];
+    private static int Breakpoint(double w) => Breaks.Count(b => w >= b);
+
+    /// <summary>"As Windows" follows Windows' own light or dark choice.</summary>
+    private static bool DarkFor(string mode) => mode switch
+    {
+        "dark" => true,
+        "light" => false,
+        _ => SystemDark(),
+    };
+
+    private static bool SystemDark()
+    {
+        try
+        {
+            var bg = new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+            return bg.R + bg.G + bg.B < 384;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Who is signed in (the CI preview pretends a tester, to show the signed-in look).</summary>
+    private (string Name, string Email)? Who =>
+        _sample ? ("Test Surveyor", "tester@example.com")
+        : _account.Controller?.View is { State: SessionState.SignedIn or SessionState.Offline, Identity: { } id } ? (id.Name, id.Email) : null;
+
+    /// <summary>As in the Flutter Toolkit, the window needs a signed-in account: until then it shows only the sign-in.</summary>
+    private bool NeedsSignIn => !_sample && _restored && _account.Controller is { } c && c.View.State is not (SessionState.SignedIn or SessionState.Offline);
+    private bool _restored;
+
+    private bool InApp => Apps.Any(a => a.Id == _route);
+
+    private async Task SignOutAsync()
+    {
+        if (_account.Controller is not { } c) return;
+        try { await c.LogoutAsync(_life.Token); }
+        catch (OperationCanceledException) { return; }
+        ClearWebApps();
+        _route = "home";
+        Render();
+    }
 
     /// <summary>Model changes come from any thread and in bursts (download progress): one redraw on the UI thread.</summary>
     private void QueueRender()
@@ -211,6 +276,13 @@ internal sealed partial class ToolkitWindow : Window
         _root.ColumnDefinitions.Clear();
         _root.RequestedTheme = _t.ElementTheme;
         _root.Background = B(_t.Background);
+        if (NeedsSignIn || (_route == "account" && _sample) || (!_sample && !_restored && _account.Controller is not null))
+        {
+            _main = null;
+            _root.Children.Add(SignInScreen(checking: !_sample && !_restored));
+            return;
+        }
+        if (_route == "account") _route = "home";
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var sidebar = Sidebar();
@@ -222,10 +294,7 @@ internal sealed partial class ToolkitWindow : Window
         _root.Children.Add(main);
         _main = main;
         bool app = Apps.Any(a => a.Id == _route);
-        if (!app)
-        {
-            main.Children.Add(TopBar());
-        }
+        if (_route == "home") main.Children.Add(TopBar());
         main.Children.Add(PageElement(app));
     }
 
@@ -235,14 +304,13 @@ internal sealed partial class ToolkitWindow : Window
         FrameworkElement page = _route switch
         {
             "home" => Scroll(Home()),
-            "settings" => Scroll(SettingsPage()),
-            "help" => Scroll(HelpPage()),
-            "account" => Scroll(AccountPage()),
+            "settings" => SettingsScreen(),
             _ when app => AppPage(_route),
             _ => Scroll(Home()),
         };
-        Grid.SetRow(page, app ? 0 : 1);
-        if (app) Grid.SetRowSpan(page, 2);
+        bool full = _route != "home";
+        Grid.SetRow(page, full ? 0 : 1);
+        if (full) Grid.SetRowSpan(page, 2);
         page.Tag = "page";
         return page;
     }
@@ -262,11 +330,12 @@ internal sealed partial class ToolkitWindow : Window
         return page;
     }
 
-    private ScrollViewer Scroll(UIElement content)
+    private ScrollViewer Scroll(UIElement content, Thickness? padding = null)
     {
+        if (content is FrameworkElement f && !double.IsInfinity(f.MaxWidth)) f.HorizontalAlignment = HorizontalAlignment.Center;
         var s = new ScrollViewer
         {
-            Content = new Border { Padding = new Thickness(_width < 900 ? 16 : 28, 4, _width < 900 ? 16 : 28, 32), Child = content },
+            Content = new Border { Padding = padding ?? new Thickness(_width < 900 ? 16 : 28, 4, _width < 900 ? 16 : 28, 32), Child = content },
             HorizontalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
@@ -280,7 +349,7 @@ internal sealed partial class ToolkitWindow : Window
     private bool SidebarOpen => _store.Read(SidebarKey) != "small";
 
     /// <summary>The sidebar's width: 248 with names, 64 with icons only (a narrow window, or chosen in Settings).</summary>
-    private bool SidebarWide => _width >= 900 && SidebarOpen;
+    private bool SidebarWide => _width >= 900 && SidebarOpen && !InApp;
     private double SidebarWidth => SidebarWide ? 248 : 64;
 
     /// <summary>The sidebar, as in the Flutter Toolkit (workspace_shell.dart): the logo and name in a 48 px header,
@@ -360,18 +429,17 @@ internal sealed partial class ToolkitWindow : Window
         b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
         ToolTipService.SetToolTip(b, name);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, name);
-        b.Click += (_, _) => Navigate(route);
+        b.Click += (_, _) => { if (route == "help") _ = ShowHelpAsync(); else Navigate(route); };
         return b;
     }
 
-    /// <summary>Who is signed in, at the foot of the sidebar (or Sign in).</summary>
+    /// <summary>Who is signed in, at the foot of the sidebar; pressing it offers Sign out (workspace_shell.dart _AccountTile).</summary>
     private UIElement AccountTile(bool wide)
     {
-        var view = _account.Controller?.View;
-        bool signedIn = view is { State: SessionState.SignedIn, Identity: not null };
-        string name = signedIn ? view!.Identity!.Name : "Sign in";
-        string sub = signedIn ? view!.Identity!.Email : "Your SurveyX Digital account";
-        string initial = signedIn && name.Length > 0 ? name[..1].ToUpperInvariant() : "?";
+        var who = Who;
+        string name = who?.Name is { Length: > 0 } n ? n : who?.Email ?? "Sign in";
+        string sub = who?.Email ?? "Your SurveyX Digital account";
+        string initial = who is null ? "?" : name[..1].ToUpperInvariant();
         var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(wide ? 10 : 0, 4, wide ? 6 : 0, 4) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -379,9 +447,7 @@ internal sealed partial class ToolkitWindow : Window
         row.Children.Add(new Border
         {
             Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = B(WithAlpha(_t.Action, 0.14)), VerticalAlignment = VerticalAlignment.Center,
-            Child = signedIn
-                ? new TextBlock { Text = initial, FontSize = 11.5, FontWeight = FontWeights.SemiBold, FontFamily = Font(FontWeights.SemiBold), Foreground = B(_t.Action), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                : Ui.Glyph("\uE77B", 15, _t.Action),
+            Child = new TextBlock { Text = initial, FontSize = 11.5, FontWeight = FontWeights.SemiBold, FontFamily = Font(FontWeights.SemiBold), Foreground = B(_t.Action), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         });
         if (wide)
         {
@@ -397,14 +463,34 @@ internal sealed partial class ToolkitWindow : Window
         var b = new Button
         {
             Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
-            Background = B(_route == "account" ? _t.Selected : Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+            Background = B(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(12), Padding = new Thickness(0), Margin = new Thickness(8, 1, 8, 1), MinHeight = 42,
         };
         b.Resources["ButtonBackgroundPointerOver"] = B(Blend(_t.Card, _t.Ink, 0.05));
         b.Resources["ButtonBackgroundPressed"] = B(Blend(_t.Card, _t.Ink, 0.08));
         ToolTipService.SetToolTip(b, "Account");
-        b.Click += (_, _) => Navigate("account");
+        if (who is { } w)
+        {
+            var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
+            menu.Items.Add(new MenuFlyoutItem { Text = w.Email, IsEnabled = false, FontSize = 12, FontFamily = ToolkitTheme.Text });
+            menu.Items.Add(MenuItem("My dashboard", "\uE8A7", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/dashboard")));
+            menu.Items.Add(MenuItem("Sign out", "\uF3B1", () => _ = SignOutAsync()));
+            FlyoutBase.SetAttachedFlyout(b, menu);
+            b.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(b);
+        }
+        else b.Click += (_, _) => Navigate("account");
         return b;
+    }
+
+    private static MenuFlyoutItem MenuItem(string text, string glyph, Action act)
+    {
+        var item = new MenuFlyoutItem
+        {
+            Text = text, FontSize = 13, FontFamily = ToolkitTheme.Text,
+            Icon = new FontIcon { Glyph = MapIcon(glyph), FontFamily = ToolkitTheme.Icons, FontSize = 16 },
+        };
+        item.Click += (_, _) => act();
+        return item;
     }
 
     private static BitmapImage Logo() => new(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "toolkit-logo.png")));
@@ -422,9 +508,9 @@ internal sealed partial class ToolkitWindow : Window
             Text = _search,
             FontSize = 13,
             FontFamily = ToolkitTheme.Text,
-            MinHeight = 38,
-            CornerRadius = new CornerRadius(19),
-            Padding = new Thickness(42, 10, 16, 9),
+            Height = 32, MinHeight = 32,
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(47, 6, 16, 5),
             Background = B(_t.Card),
             BorderBrush = B(_t.Line),
             BorderThickness = new Thickness(1),
@@ -453,7 +539,7 @@ internal sealed partial class ToolkitWindow : Window
         searchHost.Children.Add(search);
         var icon = Ui.Glyph("\uE721", 18, _t.Muted);
         icon.HorizontalAlignment = HorizontalAlignment.Left;
-        icon.Margin = new Thickness(13, 0, 0, 0);
+        icon.Margin = new Thickness(15, 0, 0, 0);
         icon.IsHitTestVisible = false;
         searchHost.Children.Add(icon);
         searchHost.Tag = "search";

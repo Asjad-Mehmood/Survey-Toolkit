@@ -95,8 +95,7 @@ internal sealed partial class ToolkitWindow
     /// scene on the right half, fading in, never behind the words (only when the banner is 820 px or wider).</summary>
     private UIElement Hero(double width)
     {
-        var view = _account.Controller?.View;
-        string first = view?.Identity?.Name is { Length: > 0 } n ? n.Split(' ')[0] : "";
+        string first = Who?.Name is { Length: > 0 } n ? n.Split(' ')[0] : "";
         int updates = _model.CountIn(ToolState.UpdateAvailable), upToDate = _model.CountIn(ToolState.UpToDate);
         bool wide = width >= 820;
 
@@ -232,8 +231,8 @@ internal sealed partial class ToolkitWindow
         var top = new StackPanel();
         var head = new Grid { ColumnSpacing = 14 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star), MaxWidth = 160 });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var tile = Ui.IconTile(_t, t.Id, 48);
         tile.VerticalAlignment = VerticalAlignment.Top;
         head.Children.Add(tile);
