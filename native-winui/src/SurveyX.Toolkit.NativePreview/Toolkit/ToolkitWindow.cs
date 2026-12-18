@@ -27,6 +27,12 @@ internal sealed partial class ToolkitWindow : Window
 
     private const string ThemeKey = "theme", SidebarKey = "sidebar";
     private readonly CancellationTokenSource _life = new();
+    private AutoUpdater? _auto;
+    /// <summary>The sign-in carried over from the current Toolkit, used once and then forgotten.</summary>
+    private string? _oldSignIn;
+    private readonly PreviewTray _notices = new(7);
+    /// <summary>How often automatic updates look for something new.</summary>
+    private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(4), RetryAfter = TimeSpan.FromMinutes(15);
     private readonly ToolkitModel _model;
     private readonly ToolkitStore _store;
     private readonly PreviewAccountHost _account = new();
@@ -51,6 +57,12 @@ internal sealed partial class ToolkitWindow : Window
     {
         Title = "Survey Toolkit";
         _store = _sample ? ToolkitStore.Memory() : new ToolkitStore(Path.Combine(PreviewPaths.Root, "Data", "toolkit.json"));
+        if (!_sample)
+        {
+            // the first time: bring over what the current Survey Toolkit remembers on this PC
+            try { _oldSignIn = OldToolkit.ImportOnce(_store, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)).SignInToken; }
+            catch (Exception) { }
+        }
         _t = new ToolkitTheme(_store.Read(ThemeKey) == "dark");
         var places = Places.FromEnvironment();
         var host = new WindowsToolHost();
@@ -73,7 +85,9 @@ internal sealed partial class ToolkitWindow : Window
         }
         _model = new ToolkitModel(api, _store, detector, installer, WindowsToolHost.StartDetached, PreviewBuild.Version);
         _model.Changed += QueueRender;
+        if (!_sample && installer is not null) _auto = new AutoUpdater(_model, Notify);
         Content = _root;
+        SizeToScreen();
         _root.SizeChanged += (_, e) =>
         {
             bool crossed = Breakpoint(e.NewSize.Width) != Breakpoint(_width);
@@ -83,7 +97,7 @@ internal sealed partial class ToolkitWindow : Window
         string? capture = Environment.GetEnvironmentVariable("SURVEYX_PREVIEW_CAPTURE_ROUTE");
         if (_sample && capture is not null) ApplyCaptureRoute(capture);
         Render();
-        Closed += (_, _) => { _life.Cancel(); _account.Dispose(); _transport?.Dispose(); foreach (var p in _keptPages.Values) (p as IDisposable)?.Dispose(); };
+        Closed += (_, _) => { _life.Cancel(); _notices.Dispose(); _account.Dispose(); _transport?.Dispose(); foreach (var p in _keptPages.Values) (p as IDisposable)?.Dispose(); };
         _ = StartAsync();
     }
 
@@ -91,13 +105,44 @@ internal sealed partial class ToolkitWindow : Window
     {
         if (!_sample && _account.Controller is { } c)
         {
-            try { await c.RestoreSavedSessionAsync(_life.Token); }
+            try
+            {
+                await c.RestoreSavedSessionAsync(_life.Token);
+                if (_oldSignIn is { } old && c.View.State != SessionState.SignedIn)
+                {
+                    // signed in to the current Toolkit: stay signed in, checked with the website first
+                    await c.RestoreAsync(old, _life.Token);
+                    if (c.View.State == SessionState.SignedIn) await c.SaveCurrentSessionAsync(_life.Token);
+                }
+            }
             catch (OperationCanceledException) { return; }
+            catch (Exception) { }
+            finally { _oldSignIn = null; }
             QueueRender();
         }
-        try { await _model.RefreshAsync(_life.Token); }
-        catch (OperationCanceledException) { }
+        if (_auto is null)
+        {
+            try { await _model.RefreshAsync(_life.Token); }
+            catch (OperationCanceledException) { }
+            return;
+        }
+        // automatic updates: now, then every four hours; a program that was open is tried again sooner
+        while (!_life.IsCancellationRequested)
+        {
+            try { await _auto.CheckAsync(_life.Token); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception) { } // one bad check never stops the next one
+            try { await Task.Delay(_auto.RetrySoon ? RetryAfter : CheckEvery, _life.Token); }
+            catch (OperationCanceledException) { return; }
+        }
     }
+
+    /// <summary>A Windows notification from the Toolkit (an automatic update, or one that keeps failing).</summary>
+    private void Notify(string title, string text) => DispatcherQueue.TryEnqueue(() =>
+    {
+        try { _notices.Show(WinRT.Interop.WindowNative.GetWindowHandle(this), title, text); }
+        catch (Exception) { }
+    });
 
     private void ApplyCaptureRoute(string capture)
     {
@@ -110,6 +155,19 @@ internal sealed partial class ToolkitWindow : Window
                 if (capture.StartsWith("tools/", StringComparison.Ordinal)) _route = capture["tools/".Length..];
                 break;
         }
+    }
+
+    /// <summary>Opens at 1400 × 900, or smaller on a smaller screen, centred.</summary>
+    private void SizeToScreen()
+    {
+        try
+        {
+            var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+            int w = Math.Min(1400, area.Width - 40), h = Math.Min(900, area.Height - 40);
+            if (w < 640 || h < 480) return;
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
+        }
+        catch (Exception) { }
     }
 
     private static int Breakpoint(double w) => w < 900 ? 0 : w < 1240 ? 1 : 2;
@@ -287,7 +345,9 @@ internal sealed partial class ToolkitWindow : Window
         row.Children.Add(new Border
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = B(_t.CardSoft),
-            Child = new TextBlock { Text = initial, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = B(_t.Ink), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Child = signedIn
+                ? new TextBlock { Text = initial, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = B(_t.Ink), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                : Ui.Glyph("\uE77B", 14, _t.Muted),
         });
         if (wide)
         {

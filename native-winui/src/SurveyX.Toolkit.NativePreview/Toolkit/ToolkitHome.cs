@@ -54,8 +54,9 @@ internal sealed partial class ToolkitWindow
         }
         else
         {
-            page.Children.Add(right);
+            // smaller windows: the tools come first, the side cards after them
             page.Children.Add(left);
+            page.Children.Add(right);
         }
         return page;
     }
@@ -280,7 +281,7 @@ internal sealed partial class ToolkitWindow
         else if (s is ToolState.NotInstalled)
             left.Children.Add(_model.CanInstall(t)
                 ? Ui.Outlined(_t, "Install", "\uE896", (_, _) => _ = RunJobAsync(() => _model.InstallAsync(t, token: _life.Token)), enabled: !job)
-                : Ui.Outlined(_t, "Get it", null, (_, _) => WindowsToolHost.OpenInBrowser(t.Page)));
+                : Ui.Outlined(_t, "Download", "\uE896", (_, _) => WindowsToolHost.OpenInBrowser(t.Page)));
         row.Children.Add(left);
 
         var more = Ui.IconButton(_t, "\uE712", "More", (_, _) => { });
@@ -371,7 +372,7 @@ internal sealed partial class ToolkitWindow
     }
 
     private UIElement TrustNote() => Notice(_model.Installer is null
-        ? "Look only: the Toolkit shows what is on this PC and what is new. \"Get it\" opens the program's page."
+        ? "Look only: the Toolkit shows what is on this PC and what is new. \"Download\" opens the program's page."
         : "Each tool is installed with its own official installer, checked by its SHA-256 first. A tool that is open is never updated: it is updated once it is closed.", warn: false);
 
     // ------------------------------------------------------------------ the side column
@@ -450,8 +451,10 @@ internal sealed partial class ToolkitWindow
             var tile = Ui.IconTile(_t, id, 34);
             tile.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(tile);
-            var label = Ui.Text(name.Split(' ')[0] == "Project" ? "Folders" : name.Split(' ')[0], 11.5, _t.Ink);
+            var label = Ui.Text(QuickName(id, name), 11.5, _t.Ink);
             label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.TextAlignment = TextAlignment.Center;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
             stack.Children.Add(label);
             b.Content = stack;
             b.Resources["ButtonBackgroundPointerOver"] = B(_t.Selected);
@@ -464,6 +467,14 @@ internal sealed partial class ToolkitWindow
         body.Children.Add(grid);
         return Ui.Card(_t, body);
     }
+
+    private static string QuickName(string id, string name) => id switch
+    {
+        "traverse" => "Traverse",
+        "slope" => "Slope",
+        "folder-manager" => "Folders",
+        _ => name,
+    };
 
     private UIElement ActivityCard()
     {

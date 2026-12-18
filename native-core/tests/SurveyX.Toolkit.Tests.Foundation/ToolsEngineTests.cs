@@ -589,3 +589,70 @@ public sealed class AutoUpdaterTests
         public Task<string?> AppCodeAsync(string toolId, CancellationToken token) => Task.FromResult<string?>(null);
     }
 }
+
+public sealed class OldToolkitTests
+{
+    private static string Prefs(params (string Key, string Value)[] items) =>
+        new System.Text.Json.Nodes.JsonObject(items.Select(i => new KeyValuePair<string, System.Text.Json.Nodes.JsonNode?>("flutter.toolkit." + i.Key, i.Value))).ToJsonString();
+
+    [Fact]
+    public void CarriesOverTheSameKeysThemeAndSignIn()
+    {
+        var store = ToolkitStore.Memory();
+        var r = OldToolkit.Import(store, Prefs(
+            ("updates", """{"modes":{"slope":"ask"}}"""),
+            ("folder-manager-folder", @"D:\Jobs"),
+            ("settings", """{"theme":"dark"}"""),
+            ("account", """{"token":"abcdefghijklmnop","beta":"unknown"}"""),
+            ("tour", "done")));
+        Assert.Equal("""{"modes":{"slope":"ask"}}""", store.Read("updates"));
+        Assert.Equal(@"D:\Jobs", store.Read("folder-manager-folder"));
+        Assert.Equal("dark", store.Read("theme"));
+        Assert.Null(store.Read("tour"));
+        Assert.Equal("abcdefghijklmnop", r.SignInToken);
+        Assert.Contains("theme", r.Keys);
+        Assert.Null(store.Read("account")); // the token never goes into the plain store
+    }
+
+    [Fact]
+    public void NeverOverwritesWhatTheNewToolkitHas()
+    {
+        var store = ToolkitStore.Memory();
+        store.Write("theme", "light");
+        store.Write("folder-manager-folder", @"C:\Mine");
+        var r = OldToolkit.Import(store, Prefs(("settings", """{"theme":"dark"}"""), ("folder-manager-folder", @"D:\Old")));
+        Assert.Equal("light", store.Read("theme"));
+        Assert.Equal(@"C:\Mine", store.Read("folder-manager-folder"));
+        Assert.Empty(r.Keys);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[1,2]")]
+    [InlineData("""{"flutter.toolkit.settings":"{broken","flutter.toolkit.account":"{\"token\":5}"}""")]
+    public void BadFilesAreIgnored(string json)
+    {
+        var r = OldToolkit.Import(ToolkitStore.Memory(), json);
+        Assert.Empty(r.Keys);
+        Assert.Null(r.SignInToken);
+    }
+
+    [Fact]
+    public void OnlyOnce()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "oldtk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string file = OldToolkit.PrefsFile(dir);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, Prefs(("folder-manager-folder", @"D:\Jobs")));
+            var store = ToolkitStore.Memory();
+            Assert.Single(OldToolkit.ImportOnce(store, dir).Keys);
+            store.Remove("folder-manager-folder");
+            Assert.Empty(OldToolkit.ImportOnce(store, dir).Keys);
+            Assert.Null(store.Read("folder-manager-folder"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

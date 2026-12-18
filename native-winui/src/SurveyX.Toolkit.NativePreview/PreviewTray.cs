@@ -14,6 +14,10 @@ internal sealed class PreviewTray : IDisposable
     private bool _added;
 
     public bool Show(nint window, string message = "The Windows notification area compatibility test is active.")
+        => Show(window, "SurveyX Native Preview", message);
+
+    /// <summary>Shows the icon with a Windows notification (title and text).</summary>
+    public bool Show(nint window, string title, string message)
     {
         if (_added && !Remove()) return false;
         _window = window;
@@ -23,7 +27,7 @@ internal sealed class PreviewTray : IDisposable
         if (window == 0 || data.hIcon == 0 || !Shell_NotifyIconW(Add, ref data)) return false;
         _added = true;
         data.uFlags = Info;
-        data.szInfoTitle = "SurveyX Native Preview";
+        data.szInfoTitle = title.Length > 63 ? title[..63] : title;
         data.szInfo = message.Length > 255 ? message[..255] : message;
         data.dwInfoFlags = InformationIcon;
         return Shell_NotifyIconW(Modify, ref data); // Windows may still suppress display by policy.
@@ -41,7 +45,7 @@ internal sealed class PreviewTray : IDisposable
     private NotifyIconData NewData() => new()
     {
         cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
-        hWnd = _window, uID = _id, szTip = "SurveyX Toolkit Native Preview",
+        hWnd = _window, uID = _id, szTip = "Survey Toolkit",
         szInfo = "", szInfoTitle = ""
     };
 

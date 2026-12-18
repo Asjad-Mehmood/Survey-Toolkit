@@ -293,9 +293,28 @@ internal sealed partial class ToolkitWindow
         look.Children.Add(compact);
         page.Children.Add(Ui.Card(_t, look));
 
+        var start = new StackPanel { Spacing = 8 };
+        start.Children.Add(Ui.Text("Start with Windows", 15, _t.Ink, FontWeights.SemiBold));
+        var startState = PreviewStartup.Read();
+        var startSwitch = new ToggleSwitch
+        {
+            Header = "Open the Toolkit when I sign in to Windows, so updates are checked in the background",
+            IsOn = startState == PreviewStartup.State.Enabled,
+            IsEnabled = PreviewStartup.IsInstalled && startState is PreviewStartup.State.Enabled or PreviewStartup.State.Disabled,
+        };
+        startSwitch.Toggled += (_, _) => { if (!PreviewStartup.Set(startSwitch.IsOn)) startSwitch.IsOn = PreviewStartup.Read() == PreviewStartup.State.Enabled; };
+        start.Children.Add(startSwitch);
+        if (!PreviewStartup.IsInstalled)
+            start.Children.Add(Ui.Text("Available once the Toolkit is installed (not for a copy run from a download folder).", 12, _t.Muted, wrap: true));
+        else if (startState == PreviewStartup.State.Conflict)
+            start.Children.Add(Ui.Text("Another start-up entry with this name exists, so the Toolkit leaves it alone.", 12, _t.Muted, wrap: true));
+        page.Children.Add(Ui.Card(_t, start));
+
         var updates = new StackPanel { Spacing = 12 };
         updates.Children.Add(Ui.Text("Updates", 15, _t.Ink, FontWeights.SemiBold));
-        updates.Children.Add(Ui.Text("The Toolkit checks when it opens. A tool set to Automatic is updated as soon as it is closed; Ask me shows Update on its card and waits for you.", 13, _t.Muted, wrap: true));
+        updates.Children.Add(Ui.Text("The Toolkit checks when it opens and every four hours while it is open. A tool set to Automatic is updated as soon as it is closed; Ask me shows Update on its card and waits for you.", 13, _t.Muted, wrap: true));
+        if (_auto?.LastCheck is { } last)
+            updates.Children.Add(Ui.Text($"Last checked {Ago(last)}." + (_auto.GaveUp.Count > 0 ? $" Stopped trying: {string.Join(", ", _auto.GaveUp.Keys.Select(id => _model.Tools.FirstOrDefault(t => t.Id == id)?.Name ?? id))}." : ""), 12, _t.Muted, wrap: true));
         var installedTools = _model.Tools.Where(t => _model.InstalledOf(t.Id) is { Found: true }).ToList();
         if (installedTools.Count == 0) updates.Children.Add(Ui.Text("Once a tool is installed, choose here how it is updated.", 13, _t.Muted));
         foreach (var t in installedTools)
