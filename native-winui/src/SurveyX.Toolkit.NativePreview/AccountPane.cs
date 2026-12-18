@@ -33,6 +33,9 @@ internal sealed class AccountPane : UserControl, IDisposable
         _body.Children.Add(Text("Sign in to SurveyX Digital, check access and manage an optional saved session."));
         _body.Children.Add(Card(_status, _message));
         _body.Children.Add(_actions);
+        _body.Children.Add(Card(Text("Embedded web sessions", 18, true),
+            Text("Clearing web sessions closes all embedded tools and their private browser session. Export important work first. This does not sign you out of your separate desktop browser."),
+            ButtonFor("Clear embedded web sessions", () => _ = ClearWebSessionsAsync())));
         Content = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Render();
@@ -102,7 +105,7 @@ internal sealed class AccountPane : UserControl, IDisposable
                 AsyncButton("Refresh account permission", ct => controller.RefreshPermissionAsync(ct), primary: true),
                 AsyncButton("Remember this session on this PC", ct => controller.SaveCurrentSessionAsync(ct)),
                 AsyncButton("Forget saved session", ct => controller.ForgetSavedSessionAsync(ct)),
-                ButtonFor("Sign out", () => _ = ExecuteAsync(ct => controller.LogoutAsync(ct), signingOut: true))));
+                ButtonFor("Sign out", () => _ = SignOutAsync(controller))));
             _actions.Children.Add(Card(Text("Account security", 18, true), Text("Remembering uses Windows user-scoped encryption. No password, account profile or tester permission is stored. Restoring always requires an online check.")));
             return;
         }
@@ -177,6 +180,40 @@ internal sealed class AccountPane : UserControl, IDisposable
             AsyncButton("Start browser sign-in", ct => controller.StartDeviceAsync(ct)),
             AsyncButton("Restore saved session", ct => controller.RestoreSavedSessionAsync(ct)),
             AsyncButton("Forget saved session", ct => controller.ForgetSavedSessionAsync(ct))));
+    }
+
+    private async Task SignOutAsync(AccountSessionController controller)
+    {
+        if (_closed || _busy || XamlRoot is null) return;
+        try
+        {
+            var dialog = new ContentDialog { Title = "Sign out of Toolkit?",
+                Content = "This closes private embedded web sessions. Save or export any open work first. Your external browser is not affected.",
+                PrimaryButtonText = "Sign out", CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || _closed) return;
+            _host.ClearWebSessions();
+            await ExecuteAsync(ct => controller.LogoutAsync(ct), signingOut: true);
+        }
+        catch (Exception) { if (!_closed) _message.Text = "Sign-out could not be confirmed."; }
+    }
+
+    private async Task ClearWebSessionsAsync()
+    {
+        if (_closed || _busy || PreviewBootDiagnostics.Enabled || XamlRoot is null) return;
+        try
+        {
+            var dialog = new ContentDialog { Title = "Clear all embedded sessions?",
+                Content = "Unsaved web workspace edits and in-progress exports may be lost. Your external browser is not affected.",
+                PrimaryButtonText = "Clear sessions", CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed)
+            {
+                _host.ClearWebSessions();
+                _message.Text = "Embedded sessions cleared. Open the tools again as needed.";
+            }
+        }
+        catch (Exception) { if (!_closed) _message.Text = "Could not confirm session clearing."; }
     }
 
     private Button AsyncButton(string label, Func<CancellationToken, Task<SessionOutcome>> operation, bool primary = false) =>

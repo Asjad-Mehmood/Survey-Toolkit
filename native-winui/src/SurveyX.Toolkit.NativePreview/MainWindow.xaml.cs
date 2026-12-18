@@ -14,6 +14,8 @@ public sealed partial class MainWindow : Window
     private readonly Grid ShellRoot = new();
     private readonly WorkspaceNavigation _navigation = new();
     private readonly PreviewAccountHost _accountHost = new();
+    private readonly WebWorkspaceSession _webSession;
+    private bool _closingTab;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ServiceProvider _services;
     private readonly HomeViewModel _home;
@@ -28,6 +30,9 @@ public sealed partial class MainWindow : Window
     {
         PreviewBootDiagnostics.Mark("MainWindow.Root:start");
         Title = "SurveyX Toolkit · Native Preview";
+        _webSession = new(_accountHost);
+        _webSession.Invalidated += ResetWebSessions;
+        _accountHost.WebSessionsEnding += ResetWebSessions;
         Content = ShellRoot;
         PreviewBootDiagnostics.Mark("MainWindow.Root:done");
         InitializeShell();
@@ -69,6 +74,17 @@ public sealed partial class MainWindow : Window
             _navigation.Close(WorkspaceRoutes.Tools);
             SyncTabs();
             PreviewBootDiagnostics.Mark("CI.ToolInventoryPane:constructed-offline");
+            foreach (string id in new[] { "excel-to-kml", "traverse", "slope" })
+            {
+                string route = "tools/" + id;
+                if (!_navigation.Open(route)) throw new InvalidOperationException("Web workspace route unavailable.");
+                SyncTabs();
+                if (_tabs[route].Content is not WebWorkspacePane { IsCold: true })
+                    throw new InvalidOperationException("Web workspace must be constructed without network or browser allocation.");
+                _navigation.Close(route);
+                SyncTabs();
+            }
+            PreviewBootDiagnostics.Mark("CI.WebWorkspaces:constructed-offline");
         }
         _ = RefreshCatalogAsync();
         if (!PreviewBootDiagnostics.Enabled) { InitializeWindowsIntegration(); _ = InitializeLocalDataAsync(); }
@@ -141,7 +157,33 @@ public sealed partial class MainWindow : Window
 
     private void Tabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
     {
-        if (args.Tab.Tag is string id && _navigation.Close(id)) SyncTabs();
+        if (args.Tab.Tag is string id) _ = CloseRouteAsync(id);
+    }
+
+    private async Task CloseRouteAsync(string id)
+    {
+        if (_closed || _closingTab || !_tabs.TryGetValue(id, out var tab)) return;
+        _closingTab = true;
+        try
+        {
+            if (tab.Content is WebWorkspacePane web && web.HasLiveWorkspace)
+            {
+                // Select it so the dialog has a valid XamlRoot even for an inactive tab.
+                OpenRoute(id);
+                if (!await web.ConfirmCloseAsync()) return;
+            }
+            if (!_closed && _tabs.TryGetValue(id, out var current) && ReferenceEquals(tab, current) && _navigation.Close(id)) SyncTabs();
+        }
+        finally { _closingTab = false; }
+    }
+
+    private void ResetWebSessions()
+    {
+        if (_closed) return;
+        _webSession.Reset();
+        foreach (var tab in _tabs.Values)
+            if (tab.Content is WebWorkspacePane pane)
+                pane.Reset("Embedded session cleared. Open the tool again when ready; unsaved browser work is not restored.");
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) { if (_navigation.Back()) SyncTabs(); }
@@ -173,7 +215,7 @@ public sealed partial class MainWindow : Window
     { GlobalSearch.Focus(FocusState.Keyboard); args.Handled = true; }
 
     private void CloseTabShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    { if (_navigation.Close(_navigation.Active)) SyncTabs(); args.Handled = true; }
+    { _ = CloseRouteAsync(_navigation.Active); args.Handled = true; }
 
     private void JobsShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     { OpenRoute(WorkspaceRoutes.Jobs); args.Handled = true; }
@@ -225,6 +267,9 @@ public sealed partial class MainWindow : Window
         _lifetime.Cancel();
         foreach (var item in _tabs.Values)
             if (item.Content is IDisposable disposable) disposable.Dispose();
+        _webSession.Invalidated -= ResetWebSessions;
+        _accountHost.WebSessionsEnding -= ResetWebSessions;
+        _webSession.Dispose();
         _accountHost.Dispose();
         _services.Dispose();
         _lifetime.Dispose();

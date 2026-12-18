@@ -9,6 +9,8 @@ internal sealed class PreviewAccountHost : IDisposable
 {
     private WebsiteTransport? _transport;
     public AccountSessionController? Controller { get; private set; }
+    internal event Action? WebSessionsEnding;
+    internal void ClearWebSessions() => WebSessionsEnding?.Invoke();
 
     public bool Enable()
     {

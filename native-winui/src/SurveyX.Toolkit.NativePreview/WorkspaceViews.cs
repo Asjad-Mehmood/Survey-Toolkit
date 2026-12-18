@@ -91,6 +91,13 @@ public sealed partial class MainWindow
         return Page(
             Section(Heading("Home"), Secondary("Surveying and civil-engineering workspace")),
             hero,
+            Card(Section(Text("Resume web workspace", 18, true),
+                Secondary("Reopen the last web tool you chose. Private sign-in and unsaved page changes are not restored after exit."),
+                Action("Reopen last web tool", () =>
+                {
+                    if (_webSession.LastTool is { } id) OpenRoute("tools/" + id);
+                    else StatusText.Text = "No web workspace has been opened yet.";
+                }))),
             Section(Text("Surveying tools", 20, true), _catalogStatus,
                 Action("Refresh catalog", () => _ = RefreshCatalogAsync()), InventoryScanButton(), ReleaseCheckButton(), PackageStatusLabel(), ToolCards()),
             Card(Section(Text("Calculation engine", 18, true),
@@ -152,6 +159,13 @@ public sealed partial class MainWindow
     private UIElement ToolPage(WorkspaceRoute route)
     {
         var module = ModuleCatalog.BuiltIn.Single(m => m.EntryRoute == route.Id);
+        if (module.Capability == ModuleCapability.WebWorkspace)
+            return new WebWorkspacePane(this, _accountHost, _webSession, module.Id, module.DisplayName,
+                Section(InventoryLabel(module.Id), InventoryScanButton(), ReleaseLabel(module.Id), ReleaseCheckButton(),
+                    ReleaseCheckButton(true), StagePackageButton(module.Id), CancelPackageButton(), PackageStatusLabel(),
+                    Secondary("Downloads are staged only; installation is disabled."),
+                    new HyperlinkButton { Content = "SurveyX documentation", NavigateUri = new Uri("https://docs.surveyxdigital.com/") }),
+                () => OpenRoute(WorkspaceRoutes.Account));
         return Page(
             Section(Heading(module.DisplayName), Secondary(CapabilityText(module.Capability))),
             Card(Section(Text("Workspace not connected", 18, true),
