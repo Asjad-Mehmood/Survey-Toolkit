@@ -1,0 +1,56 @@
+# One-off: the Survey Toolkit (v1.3.0, the Flutter version) built for macOS, to try on a Mac.
+# Lives only on the claude/mac-once branch; nothing is released or tagged.
+name: Mac build (one-off)
+on:
+  push:
+    branches: [claude/mac-once]
+  workflow_dispatch:
+env:
+  FLUTTER_VERSION: '3.47.7'
+  VERSION: '1.3.0'
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.3.0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Read the private Auto Drafting and Project Folder Manager code
+        env:
+          DEPS_TOKEN: ${{ secrets.DEPS_TOKEN || secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$DEPS_TOKEN" ]; then echo "::error::DEPS_TOKEN missing"; exit 1; fi
+          git config --global url."https://x-access-token:${DEPS_TOKEN}@github.com/Asjad-Mehmood/".insteadOf "https://github.com/Asjad-Mehmood/"
+      - name: Add the macOS project
+        run: |
+          flutter create --platforms=macos --org com.surveyxdigital --project-name survey_toolkit .
+          # the name in the Dock and Finder
+          sed -i '' 's/^PRODUCT_NAME = .*/PRODUCT_NAME = Survey Toolkit/' macos/Runner/Configs/AppInfo.xcconfig
+          sed -i '' 's/^PRODUCT_COPYRIGHT = .*/PRODUCT_COPYRIGHT = Copyright © 2026 SurveyX Digital/' macos/Runner/Configs/AppInfo.xcconfig
+          # a test build, not from the App Store: no sandbox, so it can reach surveyxdigital.com and open folders
+          for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
+            /usr/libexec/PlistBuddy -c "Set :com.apple.security.app-sandbox false" "$f" || /usr/libexec/PlistBuddy -c "Add :com.apple.security.app-sandbox bool false" "$f"
+            /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$f" || true
+          done
+          # the Toolkit's own icon
+          set=macos/Runner/Assets.xcassets/AppIcon.appiconset
+          for s in 16 32 64 128 256 512 1024; do sips -z $s $s assets/brand/icon-1024.png --out "$set/app_icon_$s.png" >/dev/null; done
+      - run: flutter pub get
+      - name: Build
+        run: flutter build macos --release --build-name=$VERSION --dart-define=APP_VERSION=$VERSION --dart-define=NO_UPDATE_CHECK=true
+      - name: Pack the app
+        run: |
+          cd build/macos/Build/Products/Release
+          ls
+          ditto -c -k --sequesterRsrc --keepParent "Survey Toolkit.app" "$GITHUB_WORKSPACE/Survey-Toolkit-$VERSION-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Survey-Toolkit-macOS
+          path: Survey-Toolkit-*-macOS.zip
+          retention-days: 14
