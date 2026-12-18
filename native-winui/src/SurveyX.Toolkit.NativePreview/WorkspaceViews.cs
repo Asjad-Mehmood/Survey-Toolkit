@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
     };
 
-    private static Grid ResponsiveCards(IReadOnlyList<UIElement> cards, int maxColumns = 3, double minimum = 225)
+    private static Grid ResponsiveCards(IReadOnlyList<FrameworkElement> cards, int maxColumns = 3, double minimum = 225)
     {
         var grid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
         foreach (var card in cards) grid.Children.Add(card);
@@ -205,7 +205,7 @@ public sealed partial class MainWindow
                 AutomationProperties.SetName(tile, module.DisplayName + " — " + visual.Description);
                 ToolTipService.SetToolTip(tile, "Open " + module.DisplayName);
                 tile.Click += (_, _) => OpenRoute(module.EntryRoute);
-                return (UIElement)tile;
+                return (FrameworkElement)tile;
             }
             body.Children.Add(InventoryLabel(module.Id));
             body.Children.Add(ReleaseLabel(module.Id));
@@ -214,7 +214,7 @@ public sealed partial class MainWindow
             body.Children.Add(open);
             var card = Card(body);
             card.Padding = new Thickness(12);
-            return (UIElement)card;
+            return (FrameworkElement)card;
         }).ToArray();
         return ResponsiveCards(cards, 3, 215);
     }
