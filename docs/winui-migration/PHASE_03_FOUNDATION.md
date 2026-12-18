@@ -1,16 +1,16 @@
 # Phase 03 — Modular architecture bootstrap
 
-**Status:** Foundation implementation extended on winui-next; previous platform-neutral CI build and 15 baseline tests passed. Extended suite awaiting CI. This isolated foundation can be compiled/tested independently while Windows compatibility validation is open. No native shell integration, release or Flutter modification.
+**Status:** Foundation implementation extended on winui-next; platform-neutral build and 68 tests passed. Package locks reviewed and committed; locked-mode verification requested. This isolated foundation can be compiled/tested independently while Windows compatibility validation is open. No native shell integration, release or Flutter modification.
 
 ## Deliverables
 
-- Five platform-neutral .NET 10 library projects plus xUnit executable tests; solution uses .slnx. Dependencies are directed inward: Presentation -> Application -> Contracts/Engine; Infrastructure -> Contracts; no WinUI, OS adapters, networking or package dependencies in engine code.
+- Initial five platform-neutral .NET 10 library projects plus xUnit executable tests (increment added Composition, making seven projects); solution uses .slnx. Dependencies are directed inward: Presentation -> Application -> Contracts/Engine; Infrastructure -> Contracts; no WinUI, OS adapters, networking or package dependencies in engine code.
 - Immutable six-module catalog matching legacy IDs, explicit capability/prerequisites, internal routes, versioned settings schema. Offline/unknown readiness is explicit and does not grant account access.
 - Constructor-injected asynchronous catalog use case, TimeProvider, cancellation and INotifyPropertyChanged view model with safe errors and no partial result on cancellation. Memory adapters and closed structured diagnostic codes.
 - Typed metre/international-foot and radian/degree conventions; projected point with explicit EPSG code; typed distance result, immutable warnings and error code. Reject mixed CRS, non-finite input, numeric overflow; scaled hypot avoids premature overflow. EPSG is not independently validated; cannot claim geodesic or certified accuracy.
 - Opaque user-selected read-stream interface. No file path authority, installer launch, account tokens or external logging or automatic upload.
 - Initial regression tests including Phase 01 synthetic grid spacing; independently simple 3-4-5 check, overflow and cancellation, architecture test, mock catalog, no exception detail in UI/event output and memory settings isolation.
-- Branch-filtered Linux test workflow, no Windows runner or release credentials needed for these libraries; exact xUnit v3 test dependency. First restore creates lockfiles; review and commit locks after successful CI.
+- Branch-filtered Linux test workflow, no Windows runner or release credentials needed for these libraries; exact xUnit v3 test dependency. All seven dependency lockfiles reviewed and committed after successful CI.
 
 ## Verified CI result (18 December 2026)
 
@@ -30,10 +30,19 @@ This increment is based on the Phase 01 pinned Flutter commit fb707bb2e7c95da1d4
 - Synthetic JSON fixtures are source-derived, not private user data. Added adversarial and integration tests for requests/responses, queue admission and cancellation, and DI. Dependency locks are uploaded by the branch-only CI for review.
 - Limitations: full install/download detection and auto-update response fixtures, staging HTTP compatibility, real Windows adapters and clean-VM launch are future gates. Do not infer complete legacy parity.
 
+## Verified extended CI result (18 December 2026)
+
+[Native foundation run 50233383563](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50233383563), commit cc4511e2de538fcca76d90ecc5e2194cb295e03d:
+- Release build: 0 warnings, 0 errors.
+- Tests: 68 total; 0 failures, 0 errors, 0 skipped/not run.
+- [Dependency-lock artifact](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50233383563/artifacts/17197538759) was downloaded and SHA-256 verified (23ba9609ee36cf01433f39ac417d0142a8869e8d2bc615a421a45fc109f493ab). All seven paths, project/package references, package versions and hash formats reviewed. Lockfile contents committed unmodified. This is dependency review, not a complete third-party vulnerability audit.
+- Direct runtime dependencies: CommunityToolkit.Mvvm 8.4.0, Microsoft.Extensions.DependencyInjection 10.0.0; xUnit 3.2.2 is isolated to tests. CI now uses locked restore and opts out of CLI/test telemetry. Run the updated locked workflow before claiming lock enforcement passed.
+
 ## Remaining work
 
 - [x] Verify build/tests on CI.
-- [ ] Review and commit transitive dependency lockfiles.
+- [x] Review and commit all seven native-foundation dependency lockfiles.
+- [ ] Verify locked-mode CI; separately review Phase 02 Windows app locks.
 - [x] Initial legacy CLI and HTTP contract fixtures based on pinned Flutter sources; mock request/response validation and versioning.
 - [ ] Full detect/auto-update response parity, detailed signed package validation and actual HTTP transport in Phases 05–08.
 - [x] Bootstrap typed protocol/job errors, bounded scheduling/progress, DI composition and CommunityToolkit.Mvvm command adapter.

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "surveyx.engine.core": {
+        "type": "Project"
+      },
+      "surveyx.toolkit.contracts": {
+        "type": "Project"
+      }
+    }
+  }
+}

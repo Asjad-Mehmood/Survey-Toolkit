@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
 concurrency:
   group: native-foundation-${{ github.ref }}
   cancel-in-progress: true
@@ -29,7 +33,7 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Restore and build platform-neutral solution
         run: |
-          dotnet restore SurveyX.Toolkit.Foundation.slnx
+          dotnet restore SurveyX.Toolkit.Foundation.slnx --locked-mode
           dotnet build SurveyX.Toolkit.Foundation.slnx --configuration Release --no-restore
       - name: Run foundation tests
         run: dotnet run --project tests/SurveyX.Toolkit.Tests.Foundation --configuration Release --no-build
