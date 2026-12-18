@@ -1,6 +1,6 @@
 # Phase 06 — Local data, migration and recovery
 
-**Status:** Storage engine and read-only migration parser implemented; 134 foundation tests passed with zero warnings and errors; generated dependency locks committed and locked-mode build passed. Windows SQLite write/backup/reopen probe passed. New Jobs history and native settings controls await final CI. No actual user preferences, project folders or external tool configuration accessed or modified.
+**Status:** Storage engine and read-only migration parser implemented; 135 foundation tests passed with zero warnings and errors from committed locks. Both Windows build modes, synthetic SQLite write/backup/reopen/interruption probes and offline Settings/Jobs construction passed. Interactive acceptance and offline backup restoration remain pending. No actual user preferences, project folders or external tool configuration accessed or modified.
 
 ## Verified legacy data format
 
@@ -37,8 +37,10 @@ The expected installed location is the baseline's roaming AppData company/produc
 ## Remaining acceptance
 
 - [Locked-mode validation passed with committed NuGet locks](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50250810676).
-- [Windows SQLite runtime, backup and reopen probe passed](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50250473610). Final updated UI and job checkpoint probes pending.
-- [Foundation CI evidence: 134 tests passed](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50250473477).
+- [Windows SQLite runtime, backup and reopen probe passed](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50250473610). The final updated UI and job checkpoint probes also passed.
+- [Final foundation CI: 135 tests, 0 failures, 0 warnings/errors](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50251047361).
+- [Final Windows CI: both build modes and native launch succeeded](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50251047262).
+- Final evidence ZIP SHA-256: `8e0317c69057788ce56c510bcf8dbfeed2a8fbcf4fd572ababc32e3d18124d07`. Trace: `CI.SessionVault:passed`, `CI.LocalStorage:passed`, `CI.AccountPane:constructed-offline`, `CI.LocalSettingsPane:constructed-offline`, `CI.LocalJobsPane:constructed-offline`, `App.MainWindow:activated`; window observed. This is an automated launch probe, not interactive acceptance or a speed benchmark.
 - Validate interactive calculation cancellation, actual shutdown/restart and history. Add throttled intermediate checkpoints for long-running real jobs before enabling them.
 - Add an offline validated backup restoration wizard, preserving both the failed database and independent project folders; complete interactive migration/rollback/backup UI validation.
 - Test actual Windows legacy file selection with representative sanitized fixtures, interruption and restart, missing/corrupt preferences, native AppData isolation and rollback. No old tokens or WebView profile copied. Account restoration always uses the explicit Phase 05 vault and online checks.
