@@ -11,11 +11,23 @@ public partial class App : global::Microsoft.UI.Xaml.Application
 
     public App()
     {
-        InitializeComponent();
+        PreviewBootDiagnostics.Mark("App.InitializeComponent:start");
+        try
+        {
+            InitializeComponent();
+            PreviewBootDiagnostics.Mark("App.InitializeComponent:done");
+            UnhandledException += (_, args) => PreviewBootDiagnostics.Mark("App.UnhandledException", args.Exception);
+        }
+        catch (Exception ex)
+        {
+            PreviewBootDiagnostics.Mark("App.InitializeComponent:failure", ex);
+            throw;
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        PreviewBootDiagnostics.Mark("App.OnLaunched:start");
         _instance = new Mutex(true, PreviewMutex, out var firstInstance);
         if (!firstInstance)
         {
@@ -27,7 +39,9 @@ public partial class App : global::Microsoft.UI.Xaml.Application
 
         try
         {
+            PreviewBootDiagnostics.Mark("App.MainWindow:start");
             _window = new MainWindow();
+            PreviewBootDiagnostics.Mark("App.MainWindow:created");
             _window.Closed += (_, _) =>
             {
                 _instance?.ReleaseMutex();
@@ -35,9 +49,11 @@ public partial class App : global::Microsoft.UI.Xaml.Application
                 _instance = null;
             };
             _window.Activate();
+            PreviewBootDiagnostics.Mark("App.MainWindow:activated");
         }
-        catch
+        catch (Exception ex)
         {
+            PreviewBootDiagnostics.Mark("App.OnLaunched:failure", ex);
             _instance?.ReleaseMutex();
             _instance?.Dispose();
             _instance = null;

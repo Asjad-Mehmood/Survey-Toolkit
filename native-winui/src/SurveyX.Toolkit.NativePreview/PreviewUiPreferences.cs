@@ -61,7 +61,7 @@ internal static class PreviewUiPreferences
         }
     }
 
-    private static bool SafePath(string path)
+    internal static bool SafePath(string path)
     {
         // Refuse existing symlinks/junctions in the local preference path. Not a sandbox for hostile
         // concurrent local processes; the preview's existing single-instance mutex avoids own races.

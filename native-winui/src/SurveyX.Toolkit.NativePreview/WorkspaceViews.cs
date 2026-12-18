@@ -10,7 +10,11 @@ namespace SurveyX.Toolkit.NativePreview;
 
 public sealed partial class MainWindow
 {
-    private static Style ResourceStyle(string key) => (Style)Microsoft.UI.Xaml.Application.Current.Resources[key];
+    private static Style ResourceStyle(string key)
+    {
+        PreviewBootDiagnostics.Mark("Resolve style: " + key);
+        return (Style)global::Microsoft.UI.Xaml.Application.Current.Resources[key];
+    }
 
     private static TextBlock Text(string content, double size = 14, bool strong = false) =>
         new()
@@ -24,7 +28,7 @@ public sealed partial class MainWindow
         new() { Text = content, Style = ResourceStyle("SurveySecondaryTextStyle") };
 
     private static TextBlock Heading(string content) =>
-        new() { Text = content, Style = ResourceStyle("TitleTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+        new() { Text = content, Style = ResourceStyle("SurveyTitleStyle"), TextWrapping = TextWrapping.Wrap };
 
     private static Border Card(UIElement content) =>
         new() { Child = content, Style = ResourceStyle("SurveyCardStyle") };
@@ -32,7 +36,7 @@ public sealed partial class MainWindow
     private static Button Action(string label, Action action, bool primary = false)
     {
         var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left };
-        if (primary) button.Style = ResourceStyle("AccentButtonStyle");
+        if (primary) button.Style = ResourceStyle("SurveyPrimaryButtonStyle");
         button.Click += (_, _) => action();
         return button;
     }

@@ -49,6 +49,7 @@ jobs:
             native-winui/artifacts/*/preview-build.json
             native-winui/artifacts/*/SHA256SUMS.txt
             native-winui/artifacts/*/launch-smoke.json
+            native-winui/artifacts/*/ci-launch-trace.txt
             native-winui/artifacts/*/packages-*.lock.json
           if-no-files-found: error
           retention-days: 7

@@ -17,6 +17,8 @@ $evidence = [ordered]@{
     elapsedMs = $null
     reason = $null
 }
+$traceFile = Join-Path $env:LOCALAPPDATA 'SurveyX Digital/Toolkit Native Preview/Data/ci-launch-trace.txt'
+$env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
 $p = $null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 try {
@@ -48,6 +50,11 @@ try {
         # Only terminate the exact child process started by this probe.
         [void]$p.CloseMainWindow()
         if (-not $p.WaitForExit(5000)) { $p.Kill(); $p.WaitForExit() }
+    }
+    Remove-Item Env:SURVEYX_PREVIEW_LAUNCH_PROBE -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $traceFile -PathType Leaf) {
+        Get-Content -LiteralPath $traceFile | ForEach-Object { Write-Host $_ }
+        Copy-Item -LiteralPath $traceFile -Destination (Join-Path $run.FullName 'ci-launch-trace.txt')
     }
     $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run.FullName 'launch-smoke.json') -Encoding utf8
 }

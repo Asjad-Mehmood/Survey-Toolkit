@@ -11,6 +11,8 @@ Report actual results against [Phase 02](PHASE_02_COMPATIBILITY.md). Every item 
 
 ## UI and OS integration
 
+In Phase 04 and later, select **Diagnostics** in the native sidebar to access these original compatibility probes. The workspace now opens on Home.
+
 | Test | Required result |
 |---|---|
 | App startup | Correct preview title and .NET 10/x64 diagnostics; production Flutter still available |

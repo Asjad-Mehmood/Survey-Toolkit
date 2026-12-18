@@ -24,15 +24,21 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:start");
         InitializeComponent();
+        PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:done");
         _services = PreviewComposition.Build(TextWriter.Null);
+        PreviewBootDiagnostics.Mark("MainWindow.Services:done");
         _home = _services.GetRequiredService<HomeViewModel>();
         _settings = PreviewUiPreferences.Load();
         ApplySettings();
+        PreviewBootDiagnostics.Mark("MainWindow.Settings:done");
         Closed += WindowClosed;
         ShellRoot.SizeChanged += (_, args) =>
             BrandText.Visibility = args.NewSize.Width < 640 ? Visibility.Collapsed : Visibility.Visible;
+        PreviewBootDiagnostics.Mark("MainWindow.SyncTabs:start");
         SyncTabs();
+        PreviewBootDiagnostics.Mark("MainWindow.SyncTabs:done");
         _ = RefreshCatalogAsync();
     }
 
