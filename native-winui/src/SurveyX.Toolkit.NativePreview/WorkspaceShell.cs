@@ -83,6 +83,7 @@ public sealed partial class MainWindow
         };
         Navigation.MenuItems.Add(NavItem("Overview", "home", Symbol.Home));
         Navigation.MenuItems.Add(NavItem("Workspace", "workspace", Symbol.Folder));
+        Navigation.MenuItems.Add(NavItem("Engineering", "engineering", Symbol.Calculator));
         Navigation.MenuItems.Add(NavItem("Tools", "tools", Symbol.AllApps));
         Navigation.MenuItems.Add(NavItem("Activity", "jobs", Symbol.Clock));
         Navigation.FooterMenuItems.Add(NavItem("Account", "account", Symbol.Contact));

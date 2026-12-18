@@ -40,6 +40,9 @@ jobs:
       - name: Probe native preview launch in Windows runner
         id: launch_probe
         run: ./tool/Test-PreviewLaunch.ps1
+      - name: Verify internal preview release evidence
+        if: steps.launch_probe.outcome == 'success'
+        run: ./tool/Collect-PreviewReleaseEvidence.ps1
       - name: Upload preview build evidence
         if: always() && steps.launch_probe.outcome != 'skipped'
         uses: actions/upload-artifact@v4
@@ -49,6 +52,7 @@ jobs:
             native-winui/artifacts/*/preview-build.json
             native-winui/artifacts/*/SHA256SUMS.txt
             native-winui/artifacts/*/launch-smoke.json
+            native-winui/artifacts/*/release-evidence.json
             native-winui/artifacts/*/ci-launch-trace.txt
             native-winui/artifacts/*/packages-*.lock.json
           if-no-files-found: error
@@ -63,7 +67,7 @@ jobs:
           retention-days: 7
       - name: Capture redesigned interface
         if: steps.launch_probe.outcome == 'success'
-        run: ./tool/Capture-PreviewScreenshots.ps1
+        run: ./tool/Capture-PreviewScreenshots.ps1 -RoutesToCapture home,engineering
       - name: Upload interface screenshots
         if: steps.launch_probe.outcome == 'success'
         uses: actions/upload-artifact@v4

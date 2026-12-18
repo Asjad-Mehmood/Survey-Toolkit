@@ -11,6 +11,7 @@ public static class WorkspaceRoutes
     public const string Home = "home";
     public const string Workspace = "workspace";
     public const string Tools = "tools";
+    public const string Engineering = "engineering";
     public const string Jobs = "jobs";
     public const string Account = "account";
     public const string Settings = "settings";
@@ -22,6 +23,7 @@ public static class WorkspaceRoutes
             new(Home, "Home", "dashboard start", "Quick actions and tool status"),
             new(Workspace, "Workspace", "projects points sample", "Survey data and project workspace"),
             new(Tools, "Tools", "catalog applications software", "Browse surveying tools"),
+            new(Engineering, "Engineering", "native projects points CSV Excel KML GIS DXF coordinate conversion UTM traverse level slope road terrain cut fill", "Local engineering workspace and calculations"),
             new(Jobs, "Jobs", "progress cancel calculations", "Background calculation status"),
             new(Account, "Account", "login sign in register verification browser password session", "SurveyX account and remembered session"),
             new(Settings, "Settings", "theme appearance preferences", "Appearance and navigation"),

@@ -1,7 +1,7 @@
 # Capture the actual compiled native preview on the CI Windows desktop.
 # Only the existing isolated launch-probe mode is used; no sign-in, network requests or user files.
 [CmdletBinding()]
-param()
+param([string[]] $RoutesToCapture = @())
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Windows required.' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -35,6 +35,7 @@ $routes = [ordered]@{
     'home' = 'SurveyX-Toolkit-Overview'
     'tools' = 'SurveyX-Toolkit-Tools'
     'workspace' = 'SurveyX-Toolkit-Workspace'
+    'engineering' = 'SurveyX-Toolkit-Engineering'
     'settings' = 'SurveyX-Toolkit-Settings'
     'tools/excel-to-kml' = 'SurveyX-Toolkit-WebWorkspace'
     'tools/roadpro' = 'SurveyX-Toolkit-RoadPro'
@@ -44,6 +45,7 @@ $routes = [ordered]@{
 $env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
 try {
     foreach ($route in $routes.Keys) {
+        if ($RoutesToCapture.Count -gt 0 -and $route -notin $RoutesToCapture) { continue }
         $env:SURVEYX_PREVIEW_CAPTURE_ROUTE = $route
         $name = $routes[$route] + '.png'
         $p = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru

@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
     private readonly PreviewAccountHost _accountHost = new();
     private readonly WebWorkspaceSession _webSession;
     private bool _closingTab;
+    private bool _confirmingWindowClose, _allowWindowClose;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ServiceProvider _services;
     private readonly HomeViewModel _home;
@@ -44,6 +45,7 @@ public sealed partial class MainWindow : Window
         ApplySettings();
         PreviewBootDiagnostics.Mark("MainWindow.Settings:done");
         Closed += WindowClosed;
+        AppWindow.Closing += WindowClosing;
         ShellRoot.SizeChanged += (_, args) =>
             BrandText.Visibility = args.NewSize.Width < 640 ? Visibility.Collapsed : Visibility.Visible;
         PreviewBootDiagnostics.Mark("MainWindow.SyncTabs:start");
@@ -96,9 +98,16 @@ public sealed partial class MainWindow : Window
                 SyncTabs();
             }
             PreviewBootDiagnostics.Mark("CI.Companions:constructed-offline");
+            if (!_navigation.Open(WorkspaceRoutes.Engineering)) throw new InvalidOperationException("Engineering route unavailable.");
+            SyncTabs();
+            if (_tabs[WorkspaceRoutes.Engineering].Content is not EngineeringPane { HasUnsavedWork: false, IsBusy: false })
+                throw new InvalidOperationException("Offline engineering pane construction failed.");
+            _navigation.Close(WorkspaceRoutes.Engineering);
+            SyncTabs();
+            PreviewBootDiagnostics.Mark("CI.Engineering:constructed-offline");
             // CI screenshot route selection is intentionally limited to known offline views.
             string? capture = Environment.GetEnvironmentVariable("SURVEYX_PREVIEW_CAPTURE_ROUTE");
-            if (capture is WorkspaceRoutes.Home or WorkspaceRoutes.Workspace or WorkspaceRoutes.Tools or
+            if (capture is WorkspaceRoutes.Home or WorkspaceRoutes.Workspace or WorkspaceRoutes.Engineering or WorkspaceRoutes.Tools or
                 WorkspaceRoutes.Jobs or WorkspaceRoutes.Settings or WorkspaceRoutes.Account or
                 WorkspaceRoutes.Help or WorkspaceRoutes.Diagnostics or "tools/excel-to-kml" or
                 "tools/traverse" or "tools/slope" or "tools/auto-draft" or "tools/folder-manager" or "tools/roadpro")
@@ -190,6 +199,11 @@ public sealed partial class MainWindow : Window
                 OpenRoute(id);
                 if (!await web.ConfirmCloseAsync()) return;
             }
+            if (tab.Content is EngineeringPane engineering && (engineering.HasUnsavedWork || engineering.IsBusy))
+            {
+                OpenRoute(id);
+                if (!await engineering.ConfirmCloseAsync()) return;
+            }
             if (!_closed && _tabs.TryGetValue(id, out var current) && ReferenceEquals(tab, current) && _navigation.Close(id)) SyncTabs();
         }
         finally { _closingTab = false; }
@@ -275,6 +289,26 @@ public sealed partial class MainWindow : Window
     private void UpdateSettings(ToolkitSettings settings)
     {
         _ = SaveLocalSettingsAsync(settings);
+    }
+
+    private async void WindowClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (_allowWindowClose || !_tabs.TryGetValue(WorkspaceRoutes.Engineering, out var tab) ||
+            tab.Content is not EngineeringPane pane || (!pane.HasUnsavedWork && !pane.IsBusy)) return;
+        args.Cancel = true;
+        if (_confirmingWindowClose) return;
+        _confirmingWindowClose = true;
+        try
+        {
+            OpenRoute(WorkspaceRoutes.Engineering);
+            if (await pane.ConfirmCloseAsync())
+            {
+                _allowWindowClose = true;
+                Close();
+            }
+        }
+        catch (Exception) { StatusText.Text = "Save or close the engineering workspace before exiting."; }
+        finally { _confirmingWindowClose = false; }
     }
 
     private void WindowClosed(object sender, WindowEventArgs args)

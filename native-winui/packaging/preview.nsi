@@ -108,7 +108,7 @@ Section "Install preview"
     CreateDirectory "$SMPROGRAMS\SurveyX Toolkit Native Preview"
     CreateShortcut "$SMPROGRAMS\SurveyX Toolkit Native Preview\Native Preview.lnk" "$INSTDIR\${EXE}"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "${APP}"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.10.0-preview"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.11.0-preview"
     WriteRegStr HKCU "${REGKEY}" "Publisher" "SurveyX Digital"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\UninstallPreview.exe"'

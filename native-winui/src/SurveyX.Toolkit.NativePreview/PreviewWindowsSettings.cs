@@ -5,7 +5,7 @@ namespace SurveyX.Toolkit.NativePreview;
 
 internal static class PreviewBuild
 {
-    public const string Version = "0.10.0-preview";
+    public const string Version = "0.11.0-preview";
     public const string Channel = "Internal native preview";
 }
 

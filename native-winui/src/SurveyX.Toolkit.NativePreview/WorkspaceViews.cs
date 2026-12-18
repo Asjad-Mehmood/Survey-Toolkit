@@ -66,6 +66,7 @@ public sealed partial class MainWindow
     {
         WorkspaceRoutes.Home => HomePage(),
         WorkspaceRoutes.Workspace => WorkspacePage(),
+        WorkspaceRoutes.Engineering => new EngineeringPane(this),
         WorkspaceRoutes.Tools => ToolsPage(),
         WorkspaceRoutes.Jobs => JobsPage(),
         WorkspaceRoutes.Account => new AccountPane(_accountHost),
@@ -128,10 +129,10 @@ public sealed partial class MainWindow
         startTitle.Style = ResourceStyle("SurveyHeroTextStyle");
         var startDescription = new TextBlock
         {
-            Text = "Explore a sample point set, or jump directly into a surveying tool.",
+            Text = "Import points, calculate geometry and export deliverables locally.",
             Style = ResourceStyle("SurveyHeroDescriptionStyle")
         };
-        var start = Action("Open sample workspace", () => OpenRoute(WorkspaceRoutes.Workspace), true);
+        var start = Action("Open engineering workspace", () => OpenRoute(WorkspaceRoutes.Engineering), true);
         var heroContent = Section(startTitle, startDescription, start);
         heroContent.Spacing = 6;
         var hero = new Border { Style = ResourceStyle("SurveyHeroStyle"), Padding = new Thickness(16, 13, 16, 13), Child = heroContent };
@@ -276,8 +277,8 @@ public sealed partial class MainWindow
         var plot = Card(Section(SectionTitle("Plan view"),
             Secondary("Sample coordinates · local offsets (m)"), SamplePlot()));
         var project = Card(Section(SectionTitle("Project files"),
-            Secondary("Read-only sample. File import, editing and durable projects are not yet available."),
-            Action("Test native CSV picker", () => OpenRoute(WorkspaceRoutes.Diagnostics))));
+            Secondary("Open the engineering workbench for local project import, point editing and exports."),
+            Action("Open engineering workspace", () => OpenRoute(WorkspaceRoutes.Engineering))));
         var calculation = Card(Section(SectionTitle("Calculate distances"),
             Secondary("Process a synthetic dataset in the background."),
             Action("Run background calculation", () => { OpenRoute(WorkspaceRoutes.Jobs); if (_navigation.Active == WorkspaceRoutes.Jobs) _ = RunSampleAsync(); }, true)));

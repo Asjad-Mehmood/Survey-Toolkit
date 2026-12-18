@@ -1,6 +1,6 @@
 # SurveyX Toolkit native workspace preview
 
-Phase 10 implementation of the [migration plan](../docs/winui-migration/MASTER_PLAN.md). This is a real WinUI 3/C# source project and isolated native workspace, **not the production Toolkit or a feature-complete release**.
+Consolidated engineering preview (Phases 11–22, after the Phase 10 shell) of the [migration plan](../docs/winui-migration/MASTER_PLAN.md). This is a real WinUI 3/C# source project and isolated native workspace, **not the production Toolkit or a feature-complete release**.
 
 ## Build prerequisites
 
@@ -22,6 +22,9 @@ Extract the appropriate ZIP to a new arbitrary **test-only** folder and start Su
 
 The app includes adaptive navigation/tabs, global search, native calculation jobs, an explicit account pane, isolated SQLite storage and recovery, read-only Windows tool inventory, public companion release checks and verified-byte package staging. No downloaded installer or plugin is executed. First-run update mode remains manual; users may enable daily release checks and update notices while the preview is running. Startup registration is opt-in and limited to the isolated per-user installation. A second launch signals the existing workspace instead of creating a second instance. The preview remains unsigned, uses a separate preview channel and does not automatically update itself. The three production web tools are available as explicit, lazy private WebView2 workspaces, with native back/forward/reload/stop, guarded export saving, browser fallback and a one-time account handoff for verified testers. Web account handoff, upload/export, tab retention and full interactive acceptance on representative Windows machines remain release checks. Auto Drafting and Project Folder Manager have explicit reviewed local companion launch panels; RoadPro has bounded CAD/bundle diagnostics, command reference and safe inert plugin staging. Account-code handoff is held until an approved signer pin is configured. Signed installer/update/rollback and actual AutoCAD plugin acceptance remain gated. The optional diagnostics probe is still offline.
 
+The new **Engineering** workspace adds local versioned project snapshots, restricted WGS84/UTM conversion, CSV/XLSX import, paged points with edit/undo and plan view, deterministic engineering methods and staged interoperable exports. These are preview workflows, not a certified replacement for CAD or survey production workflows.
+
+- [Consolidated implementation and release gates](../docs/winui-migration/PHASES_11_22_ENGINEERING_PREVIEW.md)
 - [Phase 10 companion and RoadPro integration](../docs/winui-migration/PHASE_10_COMPANION_ROADPRO.md)
 - [Phase 9 embedded web workspaces](../docs/winui-migration/PHASE_09_WEB_WORKSPACES.md)
 - [Phase 8 Windows integration](../docs/winui-migration/PHASE_08_WINDOWS_INTEGRATION.md)
