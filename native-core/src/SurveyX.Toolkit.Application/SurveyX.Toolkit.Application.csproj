@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SurveyX.Toolkit.Contracts/SurveyX.Toolkit.Contracts.csproj" />
+    <ProjectReference Include="../SurveyX.Engine.Core/SurveyX.Engine.Core.csproj" />
+  </ItemGroup>
+</Project>

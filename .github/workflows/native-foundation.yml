@@ -1,0 +1,35 @@
+name: Native C# foundation
+on:
+  push:
+    branches: [winui-next]
+    paths:
+      - "native-core/**"
+      - ".github/workflows/native-foundation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/winui-next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore and build platform-neutral solution
+        run: |
+          dotnet restore SurveyX.Toolkit.Foundation.slnx
+          dotnet build SurveyX.Toolkit.Foundation.slnx --configuration Release --no-restore
+      - name: Run foundation tests
+        run: dotnet run --project tests/SurveyX.Toolkit.Tests.Foundation --configuration Release --no-build

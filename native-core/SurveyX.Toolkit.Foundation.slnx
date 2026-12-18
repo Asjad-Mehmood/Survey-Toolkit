@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SurveyX.Engine.Core/SurveyX.Engine.Core.csproj" />
+    <Project Path="src/SurveyX.Toolkit.Contracts/SurveyX.Toolkit.Contracts.csproj" />
+    <Project Path="src/SurveyX.Toolkit.Application/SurveyX.Toolkit.Application.csproj" />
+    <Project Path="src/SurveyX.Toolkit.Presentation/SurveyX.Toolkit.Presentation.csproj" />
+    <Project Path="src/SurveyX.Toolkit.Infrastructure/SurveyX.Toolkit.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SurveyX.Toolkit.Tests.Foundation/SurveyX.Toolkit.Tests.Foundation.csproj" />
+  </Folder>
+</Solution>
