@@ -57,3 +57,17 @@ public interface IWebsiteAccounts
     Task<ProtocolResult<AppSignInCode>> AppCodeAsync(string toolId, string bearerToken, CancellationToken token);
     Task<ProtocolResult<FeedSummary>> FeedAsync(string? bearerToken, CancellationToken token);
 }
+
+/// <summary>Explicit, single-account protected token storage. Missing is success with null;
+/// no identity, tester permission, verification data or password may be persisted.</summary>
+public sealed class StoredSessionToken(string? value)
+{
+    public string? Value { get; } = value;
+}
+
+public interface IAccountTokenVault
+{
+    ProtocolResult<StoredSessionToken> Read();
+    ProtocolResult<Acknowledgement> Save(string token);
+    ProtocolResult<Acknowledgement> Clear();
+}

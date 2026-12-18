@@ -3,6 +3,7 @@ using SurveyX.Toolkit.Contracts;
 namespace SurveyX.Toolkit.Application;
 
 public enum SessionState { SignedOut, VerificationRequired, SignedIn, Offline, Unverified, DevicePending }
+public enum SavedSessionState { NotChecked, NotSaved, Saved, Unavailable }
 public enum SessionAction { Completed, Busy, Superseded, VerificationRequired, Failed, Cancelled, DevicePending, PollTooSoon }
 
 /// <summary>Only the user-facing browser challenge, never the polling secret.</summary>
@@ -14,13 +15,13 @@ public sealed class DeviceSignInPrompt(string code, Uri url)
 
 /// <summary>Token-free UI state. Identity is not proof of tester authorization.</summary>
 public sealed record SessionView(SessionState State, bool TesterAuthorized, AccountIdentity? Identity,
-    string? VerificationDestination, ProtocolFailure? Failure, DeviceSignInPrompt? Device = null);
+    string? VerificationDestination, ProtocolFailure? Failure, DeviceSignInPrompt? Device = null, SavedSessionState SavedSession = SavedSessionState.NotChecked, bool PermissionFresh = false);
 public sealed record SessionOutcome(SessionAction Action, ProtocolFailure? Failure = null);
 
-/// <summary>Memory-only session state machine. Does not access disk, launch a browser or
-/// transfer credentials. Only a recent positive server permission check grants tester access.
+/// <summary>Session state machine with optional explicit protected-token storage. Never launches a browser or
+/// transfers credentials to the UI. Only a recent positive server permission check grants tester access.
 /// No concurrent sign-in or refresh; sign-out immediately invalidates late results.</summary>
-public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProvider clock) : IAccountStatus
+public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProvider clock, IAccountTokenVault? vault = null) : IAccountStatus
 {
     private static readonly TimeSpan PermissionLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan DeviceLifetime = TimeSpan.FromMinutes(5);
@@ -37,6 +38,8 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
     private ProtocolFailure? _failure;
     private long? _permissionAt;
     private bool _tester;
+    private SavedSessionState _savedState = SavedSessionState.NotChecked;
+    private bool _storageBlocked;
 
     public SessionView View
     {
@@ -47,7 +50,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
                 bool expired = _device is not null && DeviceExpired();
                 return new(expired ? SessionState.SignedOut : _state, HasFreshPermission(), _identity,
                     _challenge?.SentTo, expired ? ProtocolFailure.ExpiredOrDenied : _failure,
-                    _device is not null && !expired ? new DeviceSignInPrompt(_device.Code, _device.Url) : null);
+                    _device is not null && !expired ? new DeviceSignInPrompt(_device.Code, _device.Url) : null, _savedState, _state == SessionState.SignedIn && PermissionIsFresh());
             }
         }
     }
@@ -80,6 +83,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         {
             if (_epoch != epoch) return new(SessionAction.Superseded);
             if (_token is not null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            if (!ClearSavedLocked()) return StorageFailure();
             Clear(SessionState.SignedOut);
         }
         var result = await work(ct).ConfigureAwait(false);
@@ -152,6 +156,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
         {
             if (_epoch != epoch) return new(SessionAction.Superseded);
             if (_token is not null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            if (!ClearSavedLocked()) return StorageFailure();
             Clear(SessionState.SignedOut);
         }
         var result = await accounts.StartDeviceAsync(ct).ConfigureAwait(false);
@@ -239,6 +244,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
             {
                 if (_epoch != epoch) return new(SessionAction.Superseded);
                 if (_token is not null || !ValidBearer(bearer)) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+                if (!ClearSavedLocked()) return StorageFailure();
                 Clear(SessionState.Unverified);
             }
             var result = await accounts.RestoreAsync(bearer, ct).ConfigureAwait(false);
@@ -247,6 +253,109 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
                 return await EstablishAsync(epoch, success.Value, bearer, ct).ConfigureAwait(false);
             return SetFailure(epoch, FailureOf(result), preserveSession: false);
         }, token);
+
+    /// <summary>Explicit restore only: caller opts in; live identity and permission proof
+    /// are required again. No background auto-login, and no saved profile hydration.</summary>
+    public Task<SessionOutcome> RestoreSavedSessionAsync(CancellationToken token = default) =>
+        RunAsync(async (epoch, ct) =>
+        {
+            string? bearer;
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                if (_token is not null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+                if (vault is null || _storageBlocked) return StorageFailure();
+                var read = vault.Read();
+                if (read is not ProtocolResult<StoredSessionToken>.Success saved)
+                {
+                    _savedState = SavedSessionState.Unavailable;
+                    _storageBlocked = true;
+                    return StorageFailure();
+                }
+                bearer = saved.Value.Value;
+                _savedState = bearer is null ? SavedSessionState.NotSaved : SavedSessionState.Saved;
+                if (bearer is null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+                if (!ValidBearer(bearer))
+                {
+                    _ = ClearSavedLocked();
+                    return new(SessionAction.Failed, ProtocolFailure.InvalidResponse);
+                }
+                Clear(SessionState.Unverified);
+            }
+            var restored = await accounts.RestoreAsync(bearer, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (restored is not ProtocolResult<AccountSession>.Success success)
+                return SetFailure(epoch, FailureOf(restored), preserveSession: false);
+            SessionOutcome result;
+            try { result = await EstablishAsync(epoch, success.Value, bearer, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                lock (_gate)
+                {
+                    if (_epoch == epoch && _token is not null && !string.Equals(_token, bearer, StringComparison.Ordinal))
+                        _ = ClearSavedLocked();
+                }
+                throw;
+            }
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                // If the server rotated the credential, a failed permission check may
+                // not leave the previous token on disk as an alternate saved session.
+                if (_token is not null && !string.Equals(_token, bearer, StringComparison.Ordinal))
+                {
+                    if (result.Action == SessionAction.Completed) return SaveCurrentLocked();
+                    if (!ClearSavedLocked()) return StorageFailure();
+                }
+                return result;
+            }
+        }, token);
+
+    /// <summary>Remembering a session is a separate user action after online verification.
+    /// All disk writes share the epoch lock with sign-out, so late work cannot resurrect a token.</summary>
+    public Task<SessionOutcome> SaveCurrentSessionAsync(CancellationToken token = default) =>
+        RunAsync((epoch, ct) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+                return Task.FromResult(_epoch != epoch ? new SessionOutcome(SessionAction.Superseded) : SaveCurrentLocked());
+        }, token);
+
+    /// <summary>Removes a saved credential while retaining a currently verified in-memory session.</summary>
+    public Task<SessionOutcome> ForgetSavedSessionAsync(CancellationToken token = default) =>
+        RunAsync((epoch, ct) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+                return Task.FromResult(_epoch != epoch ? new SessionOutcome(SessionAction.Superseded) :
+                    ClearSavedLocked() ? new SessionOutcome(SessionAction.Completed) : StorageFailure());
+        }, token);
+
+    private SessionOutcome SaveCurrentLocked()
+    {
+        if (vault is null || _storageBlocked) return StorageFailure();
+        if (_state != SessionState.SignedIn || _token is null || !PermissionIsFresh())
+            return new(SessionAction.Failed, ProtocolFailure.Forbidden);
+        if (vault.Save(_token) is ProtocolResult<Acknowledgement>.Success)
+        {
+            _savedState = SavedSessionState.Saved;
+            return new(SessionAction.Completed);
+        }
+        // A failed replacement may have left an obsolete token. Clear if possible.
+        _ = ClearSavedLocked();
+        return StorageFailure();
+    }
+
+    private bool ClearSavedLocked()
+    {
+        if (vault is null) return true;
+        bool cleared = vault.Clear() is ProtocolResult<Acknowledgement>.Success;
+        _storageBlocked = !cleared;
+        _savedState = cleared ? SavedSessionState.NotSaved : SavedSessionState.Unavailable;
+        return cleared;
+    }
+
+    private static SessionOutcome StorageFailure() => new(SessionAction.Failed, ProtocolFailure.SessionStorageUnavailable);
 
     /// <summary>Revokes prior permission before requesting new proof, not after a failed request.</summary>
     public Task<SessionOutcome> RefreshPermissionAsync(CancellationToken token = default) =>
@@ -319,6 +428,7 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
                     fail.Code is (ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden))
                 {
                     Clear(SessionState.SignedOut);
+                    _ = ClearSavedLocked();
                     _failure = fail.Code;
                 }
                 else if (result is ProtocolResult<T>.Failure outage && IsUnavailable(outage.Code))
@@ -339,23 +449,39 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
     public async Task<SessionOutcome> LogoutAsync(CancellationToken token = default)
     {
         string? bearer;
+        bool cleared, revocationUncertain = false;
         lock (_gate)
         {
             if (_signingOut) return new(SessionAction.Busy);
             _signingOut = true;
             _epoch++;
             bearer = _token;
+            // A restore may be in flight before it establishes _token. Read the saved token
+            // solely for explicit revocation, never to grant local access.
+            if (bearer is null && vault is not null)
+            {
+                if (_storageBlocked) revocationUncertain = true;
+                else if (vault.Read() is ProtocolResult<StoredSessionToken>.Success saved)
+                {
+                    bearer = ValidBearer(saved.Value.Value) ? saved.Value.Value : null;
+                    revocationUncertain = saved.Value.Value is not null && bearer is null;
+                }
+                else revocationUncertain = true;
+            }
             Clear(SessionState.SignedOut);
+            cleared = ClearSavedLocked();
         }
         try
         {
-            if (bearer is null) return new(SessionAction.Completed);
+            if (bearer is null) return cleared && !revocationUncertain ? new(SessionAction.Completed) : StorageFailure();
             token.ThrowIfCancellationRequested();
             var result = await accounts.LogoutAsync(bearer, token).ConfigureAwait(false);
+            if (!cleared) return StorageFailure();
             return result is ProtocolResult<Acknowledgement>.Success
                 ? new(SessionAction.Completed) : new(SessionAction.Failed, FailureOf(result));
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(SessionAction.Cancelled); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        { return cleared ? new(SessionAction.Cancelled) : StorageFailure(); }
         finally { lock (_gate) _signingOut = false; }
     }
 
@@ -404,7 +530,10 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
             _permissionAt = null;
             _tester = false;
             if (!preserveSession || (_token is not null && reason is (ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden)))
+            {
                 Clear(SessionState.SignedOut);
+                if (reason is ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden) _ = ClearSavedLocked();
+            }
             if (_token is not null)
                 _state = IsUnavailable(reason) ? SessionState.Offline : SessionState.Unverified;
             else if (_challenge is null && IsUnavailable(reason))

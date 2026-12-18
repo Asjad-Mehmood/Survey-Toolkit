@@ -13,6 +13,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Grid ShellRoot = new();
     private readonly WorkspaceNavigation _navigation = new();
+    private readonly PreviewAccountHost _accountHost = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ServiceProvider _services;
     private readonly HomeViewModel _home;
@@ -43,6 +44,16 @@ public sealed partial class MainWindow : Window
         PreviewBootDiagnostics.Mark("MainWindow.SyncTabs:start");
         SyncTabs();
         PreviewBootDiagnostics.Mark("MainWindow.SyncTabs:done");
+        if (PreviewBootDiagnostics.Enabled)
+        {
+            if (!_navigation.Open(WorkspaceRoutes.Account)) throw new InvalidOperationException("Account route unavailable.");
+            SyncTabs();
+            if (_tabs[WorkspaceRoutes.Account].Content is not AccountPane || _accountHost.Controller is not null)
+                throw new InvalidOperationException("Offline account screen probe failed.");
+            _navigation.Close(WorkspaceRoutes.Account);
+            SyncTabs();
+            PreviewBootDiagnostics.Mark("CI.AccountPane:constructed-offline");
+        }
         _ = RefreshCatalogAsync();
     }
 
@@ -54,7 +65,7 @@ public sealed partial class MainWindow : Window
             StatusText.Text = "Open-tab limit reached (8). Close another tab first.";
             return;
         }
-        StatusText.Text = "Offline preview · no account connected";
+        StatusText.Text = "Native preview · account actions are explicit";
         SyncTabs();
     }
 
@@ -198,6 +209,7 @@ public sealed partial class MainWindow : Window
         _lifetime.Cancel();
         foreach (var item in _tabs.Values)
             if (item.Content is IDisposable disposable) disposable.Dispose();
+        _accountHost.Dispose();
         _services.Dispose();
         _lifetime.Dispose();
     }

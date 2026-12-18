@@ -5,9 +5,9 @@ using SurveyX.Toolkit.Contracts;
 namespace SurveyX.Toolkit.NativePreview;
 
 /// <summary>Current Windows user, current preview identity only. No plaintext fallback,
-/// legacy token import, cached identity or permission. Not wired into the preview account state.
+/// legacy token import, cached identity or permission. Only explicit account operations use it.
 /// Same-user processes and administrator compromise are outside DPAPI's threat model.</summary>
-internal sealed class WindowsSessionVault
+internal sealed class WindowsSessionVault : IAccountTokenVault
 {
     private const int MaxTokenBytes = 8192;
     private const int MaxCipherBytes = 32768;
@@ -25,32 +25,27 @@ internal sealed class WindowsSessionVault
         _file = Path.Combine(_folder, "session.v1.dpapi");
     }
 
-    internal sealed class StoredToken(string? value)
-    {
-        public string? Value { get; } = value;
-    }
-
-    public ProtocolResult<StoredToken> Read()
+    public ProtocolResult<StoredSessionToken> Read()
     {
         lock (_gate)
         {
             byte[]? cipher = null, plain = null;
             try
             {
-                if (!SafePaths()) return Failure<StoredToken>();
+                if (!SafePaths()) return Failure<StoredSessionToken>();
                 using var stream = new FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (stream.Length is <= 0 or > MaxCipherBytes) return Failure<StoredToken>();
+                if (stream.Length is <= 0 or > MaxCipherBytes) return Failure<StoredSessionToken>();
                 cipher = new byte[checked((int)stream.Length)];
                 stream.ReadExactly(cipher);
                 plain = ProtectedData.Unprotect(cipher, Purpose, DataProtectionScope.CurrentUser);
-                if (plain.Length is <= 0 or > MaxTokenBytes) return Failure<StoredToken>();
+                if (plain.Length is <= 0 or > MaxTokenBytes) return Failure<StoredSessionToken>();
                 var value = Encoding.ASCII.GetString(plain);
                 return ValidToken(value)
-                    ? new ProtocolResult<StoredToken>.Success(new(value)) : Failure<StoredToken>();
+                    ? new ProtocolResult<StoredSessionToken>.Success(new(value)) : Failure<StoredSessionToken>();
             }
-            catch (FileNotFoundException) { return new ProtocolResult<StoredToken>.Success(new(null)); }
-            catch (DirectoryNotFoundException) { return new ProtocolResult<StoredToken>.Success(new(null)); }
-            catch (Exception ex) when (StorageError(ex)) { return Failure<StoredToken>(); }
+            catch (FileNotFoundException) { return new ProtocolResult<StoredSessionToken>.Success(new(null)); }
+            catch (DirectoryNotFoundException) { return new ProtocolResult<StoredSessionToken>.Success(new(null)); }
+            catch (Exception ex) when (StorageError(ex)) { return Failure<StoredSessionToken>(); }
             finally
             {
                 if (plain is not null) CryptographicOperations.ZeroMemory(plain);
@@ -132,16 +127,16 @@ internal sealed class WindowsSessionVault
         try
         {
             if (!PreviewUiPreferences.SafePath(folder) ||
-                vault.Read() is not ProtocolResult<StoredToken>.Success { Value.Value: null } ||
+                vault.Read() is not ProtocolResult<StoredSessionToken>.Success { Value.Value: null } ||
                 vault.Save(fixture) is not ProtocolResult<Acknowledgement>.Success ||
-                vault.Read() is not ProtocolResult<StoredToken>.Success { Value.Value: fixture }) return false;
+                vault.Read() is not ProtocolResult<StoredSessionToken>.Success { Value.Value: fixture }) return false;
             byte[] protectedBytes = File.ReadAllBytes(vault._file);
             if (protectedBytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(fixture)) >= 0) return false;
             // The fixture is not the real vault. Destroy its contents and require rejection.
             File.WriteAllBytes(vault._file, [0x11, 0x22, 0x33]);
-            if (vault.Read() is not ProtocolResult<StoredToken>.Failure) return false;
+            if (vault.Read() is not ProtocolResult<StoredSessionToken>.Failure) return false;
             return vault.Clear() is ProtocolResult<Acknowledgement>.Success &&
-                vault.Read() is ProtocolResult<StoredToken>.Success { Value.Value: null };
+                vault.Read() is ProtocolResult<StoredSessionToken>.Success { Value.Value: null };
         }
         catch (Exception ex) when (StorageError(ex)) { return false; }
         finally

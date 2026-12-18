@@ -8,9 +8,10 @@ public sealed class WorkspaceNavigationTests
     [Fact]
     public void RoutesAreUniqueAndSearchFindsToolsAndPages()
     {
-        Assert.Equal(13, WorkspaceRoutes.All.Length);
-        Assert.Equal(13, WorkspaceRoutes.All.Select(r => r.Id).Distinct().Count());
+        Assert.Equal(14, WorkspaceRoutes.All.Length);
+        Assert.Equal(14, WorkspaceRoutes.All.Select(r => r.Id).Distinct().Count());
         Assert.Contains(WorkspaceRoutes.Search("traverse"), r => r.Id == "tools/traverse");
+        Assert.Contains(WorkspaceRoutes.Search("sign in"), r => r.Id == WorkspaceRoutes.Account);
         Assert.Contains(WorkspaceRoutes.Search("theme"), r => r.Id == WorkspaceRoutes.Settings);
         Assert.Contains(WorkspaceRoutes.Search("file picker"), r => r.Id == WorkspaceRoutes.Diagnostics);
         Assert.Empty(WorkspaceRoutes.Search("unknown-tool"));

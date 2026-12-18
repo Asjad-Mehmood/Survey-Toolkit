@@ -85,6 +85,7 @@ public sealed partial class MainWindow
         Navigation.MenuItems.Add(NavItem("Workspace", "workspace", Symbol.Folder));
         Navigation.MenuItems.Add(NavItem("Tools", "tools", Symbol.AllApps));
         Navigation.MenuItems.Add(NavItem("Jobs", "jobs", Symbol.Clock));
+        Navigation.FooterMenuItems.Add(NavItem("Account", "account", Symbol.Contact));
         Navigation.FooterMenuItems.Add(NavItem("Settings", "settings", Symbol.Setting));
         Navigation.FooterMenuItems.Add(NavItem("Help", "help", Symbol.Help));
         Navigation.FooterMenuItems.Add(NavItem("Diagnostics", "diagnostics", Symbol.Repair));
@@ -128,7 +129,7 @@ public sealed partial class MainWindow
         var footer = new Grid { ColumnSpacing = 16 };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        StatusText = Text("Offline preview · no account connected", 12);
+        StatusText = Text("Native preview · account actions are explicit", 12);
         StatusText.TextTrimming = TextTrimming.CharacterEllipsis;
         StatusText.TextWrapping = TextWrapping.NoWrap;
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);

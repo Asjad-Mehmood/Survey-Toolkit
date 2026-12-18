@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         WorkspaceRoutes.Workspace => WorkspacePage(),
         WorkspaceRoutes.Tools => ToolsPage(),
         WorkspaceRoutes.Jobs => JobsPage(),
+        WorkspaceRoutes.Account => new AccountPane(_accountHost),
         WorkspaceRoutes.Settings => SettingsPage(),
         WorkspaceRoutes.Help => HelpPage(),
         WorkspaceRoutes.Diagnostics => new DiagnosticsPane(this),
@@ -98,7 +99,7 @@ public sealed partial class MainWindow
     }
 
     private UIElement ToolsPage() => Page(
-        Section(Heading("Tools"), Secondary("Six existing SurveyX tools. Live accounts, installs and embedded web apps are not enabled in this preview.")),
+        Section(Heading("Tools"), Secondary("Six existing SurveyX tools. Sign-in is available in Account. Installs and embedded web apps are not enabled in this preview.")),
         ToolCards());
 
     private UIElement ToolCards()
@@ -208,7 +209,7 @@ public sealed partial class MainWindow
         return Page(Section(Heading("Settings"), Secondary("Preferences apply only to this separate native preview.")),
             Card(Section(Text("Appearance", 18, true), theme, compact)),
             Card(Section(Text("Privacy and data", 18, true),
-                Secondary("No production account, real project, usage reporting or updater is connected. Only non-secret theme and navigation preferences may be saved locally."))));
+                Secondary("Account connection is explicit. The preview may save an encrypted remembered session only when requested. Real projects, usage reporting and updater are not connected."))));
     }
 
     private static UIElement HelpPage() => Page(Heading("Help"),

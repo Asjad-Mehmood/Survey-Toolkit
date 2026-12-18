@@ -12,6 +12,7 @@ public static class WorkspaceRoutes
     public const string Workspace = "workspace";
     public const string Tools = "tools";
     public const string Jobs = "jobs";
+    public const string Account = "account";
     public const string Settings = "settings";
     public const string Help = "help";
     public const string Diagnostics = "diagnostics";
@@ -22,6 +23,7 @@ public static class WorkspaceRoutes
             new(Workspace, "Workspace", "projects points sample", "Survey data and project workspace"),
             new(Tools, "Tools", "catalog applications software", "Browse surveying tools"),
             new(Jobs, "Jobs", "progress cancel calculations", "Background calculation status"),
+            new(Account, "Account", "login sign in register verification browser password session", "SurveyX account and remembered session"),
             new(Settings, "Settings", "theme appearance preferences", "Appearance and navigation"),
             new(Help, "Help", "documentation support guides shortcuts", "Documentation and keyboard shortcuts"),
             new(Diagnostics, "Diagnostics", "webview runtime file picker tray", "Windows compatibility checks"),

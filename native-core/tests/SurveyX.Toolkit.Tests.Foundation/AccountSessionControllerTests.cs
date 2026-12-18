@@ -26,8 +26,8 @@ public sealed class AccountSessionControllerTests
     }
 
     private static WebsiteReply Reply(int status, string json = "{}") => WebsiteReply.Response(status, Encoding.UTF8.GetBytes(json));
-    private static AccountSessionController Create(Func<WebsiteOperation, string?, WebsiteReply> send, TimeProvider? clock = null) =>
-        new(new WebsiteAccountGateway(new Transport((op, bearer, _) => Task.FromResult(send(op, bearer)))), clock ?? TimeProvider.System);
+    private static AccountSessionController Create(Func<WebsiteOperation, string?, WebsiteReply> send, TimeProvider? clock = null, IAccountTokenVault? vault = null) =>
+        new(new WebsiteAccountGateway(new Transport((op, bearer, _) => Task.FromResult(send(op, bearer)))), clock ?? TimeProvider.System, vault);
     private static CancellationToken CT => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -388,5 +388,230 @@ public sealed class AccountSessionControllerTests
         Assert.Equal(SessionState.SignedOut, controller.View.State);
         Assert.Null(controller.View.Identity);
         Assert.False(controller.View.TesterAuthorized);
+    }
+
+    private sealed class Vault(string? initial = null) : IAccountTokenVault
+    {
+        public string? Value { get; set; } = initial;
+        public int Reads, Saves, Clears;
+        public bool FailSave, FailClear, FailRead;
+        public ProtocolResult<StoredSessionToken> Read()
+        {
+            Reads++;
+            return FailRead ? new ProtocolResult<StoredSessionToken>.Failure(ProtocolFailure.SessionStorageUnavailable)
+                : new ProtocolResult<StoredSessionToken>.Success(new(Value));
+        }
+        public ProtocolResult<Acknowledgement> Save(string token)
+        {
+            Saves++;
+            if (FailSave) return new ProtocolResult<Acknowledgement>.Failure(ProtocolFailure.SessionStorageUnavailable);
+            Value = token;
+            return new ProtocolResult<Acknowledgement>.Success(Acknowledgement.Accepted);
+        }
+        public ProtocolResult<Acknowledgement> Clear()
+        {
+            Clears++;
+            if (FailClear) return new ProtocolResult<Acknowledgement>.Failure(ProtocolFailure.SessionStorageUnavailable);
+            Value = null;
+            return new ProtocolResult<Acknowledgement>.Success(Acknowledgement.Accepted);
+        }
+    }
+
+    [Fact]
+    public async Task ExplicitRememberOnlyAfterFreshVerificationAndLogoutClearsIt()
+    {
+        var vault = new Vault("old-token");
+        var clock = new Clock();
+        var controller = Create((op, bearer) => op switch
+        {
+            WebsiteOperation.Login when vault.Value is null => Reply(200, Session),
+            WebsiteOperation.ToolkitMe when bearer == "fixture-token" => Reply(200, """{"tester":true}"""),
+            WebsiteOperation.Logout when vault.Value is null && bearer == "fixture-token" => Reply(204, ""),
+            _ => throw new InvalidOperationException()
+        }, clock, vault);
+        Assert.Equal(0, vault.Reads);
+        Assert.Equal(0, vault.Saves);
+        Assert.Equal(SessionAction.Completed, (await controller.LoginAsync("test@example.invalid", "synthetic", CT)).Action);
+        Assert.Null(vault.Value);
+        Assert.Equal(0, vault.Saves);
+        Assert.Equal(SessionAction.Completed, (await controller.SaveCurrentSessionAsync(CT)).Action);
+        Assert.Equal("fixture-token", vault.Value);
+        Assert.Equal(SavedSessionState.Saved, controller.View.SavedSession);
+        Assert.DoesNotContain("fixture-token", controller.View.ToString());
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(ProtocolFailure.Forbidden, (await controller.SaveCurrentSessionAsync(CT)).Failure);
+        Assert.Equal(1, vault.Saves);
+        Assert.Equal(SessionAction.Completed, (await controller.LogoutAsync(CT)).Action);
+        Assert.Null(vault.Value);
+        Assert.Equal(SavedSessionState.NotSaved, controller.View.SavedSession);
+        Assert.False(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task ExplicitRestoreChecksIdentityThenPermissionWithoutHydratingCachedPrivilege()
+    {
+        var vault = new Vault("fixture-token");
+        int checks = 0;
+        var controller = Create((op, bearer) =>
+        {
+            Assert.Equal("fixture-token", bearer);
+            checks++;
+            return op switch
+            {
+                WebsiteOperation.AccountMe => Reply(200, IdentityOnly),
+                WebsiteOperation.ToolkitMe => Reply(200, """{"tester":false}"""),
+                _ => throw new InvalidOperationException()
+            };
+        }, vault: vault);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(0, vault.Reads);
+        Assert.Equal(SessionAction.Completed, (await controller.RestoreSavedSessionAsync(CT)).Action);
+        Assert.Equal(2, checks);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.True(controller.View.PermissionFresh);
+        Assert.Equal(SavedSessionState.Saved, controller.View.SavedSession);
+        Assert.Equal("fixture-token", vault.Value);
+    }
+
+    [Fact]
+    public async Task OfflineRestoreNeverAuthorizesAndKeepsSavedTokenForExplicitRetry()
+    {
+        var vault = new Vault("fixture-token");
+        var controller = Create((op, _) => op == WebsiteOperation.AccountMe
+            ? WebsiteReply.Failed(ProtocolFailure.NetworkUnavailable) : throw new InvalidOperationException(), vault: vault);
+        Assert.Equal(SessionAction.Failed, (await controller.RestoreSavedSessionAsync(CT)).Action);
+        Assert.Null(controller.View.Identity);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal("fixture-token", vault.Value);
+    }
+
+    [Fact]
+    public async Task RevokedSavedTokenIsCleared()
+    {
+        var vault = new Vault("fixture-token");
+        var controller = Create((op, _) => op == WebsiteOperation.AccountMe ? Reply(401) : throw new InvalidOperationException(), vault: vault);
+        Assert.Equal(ProtocolFailure.Unauthorized, (await controller.RestoreSavedSessionAsync(CT)).Failure);
+        Assert.Null(vault.Value);
+        Assert.False(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task FailedSavedTokenRemovalBlocksRestoreUntilExplicitForgetSucceeds()
+    {
+        var vault = new Vault("fixture-token") { FailClear = true };
+        int calls = 0;
+        var controller = Create((op, _) =>
+        {
+            calls++;
+            return op == WebsiteOperation.Logout ? Reply(204, "") : throw new InvalidOperationException();
+        }, vault: vault);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.LogoutAsync(CT)).Failure);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(SavedSessionState.Unavailable, controller.View.SavedSession);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.RestoreSavedSessionAsync(CT)).Failure);
+        Assert.Equal(1, calls);
+        vault.FailClear = false;
+        Assert.Equal(SessionAction.Completed, (await controller.ForgetSavedSessionAsync(CT)).Action);
+        Assert.Null(vault.Value);
+        Assert.Equal(SavedSessionState.NotSaved, controller.View.SavedSession);
+    }
+
+    [Fact]
+    public async Task NewAccountDoesNotContactServerIfPriorSavedTokenCannotBeCleared()
+    {
+        var vault = new Vault("other-user") { FailClear = true };
+        var controller = Create((_, _) => throw new InvalidOperationException("No network request allowed"), vault: vault);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.LoginAsync("test@example.invalid", "fixture", CT)).Failure);
+        Assert.False(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task RotatedTokenIsPersistedOnlyAfterFreshPermission()
+    {
+        var vault = new Vault("previous-session");
+        var controller = Create((op, bearer) => op switch
+        {
+            WebsiteOperation.AccountMe when bearer == "previous-session" => Reply(200, Session),
+            WebsiteOperation.ToolkitMe when bearer == "fixture-token" => Reply(200, """{"tester":true}"""),
+            _ => throw new InvalidOperationException()
+        }, vault: vault);
+        Assert.Equal(SessionAction.Completed, (await controller.RestoreSavedSessionAsync(CT)).Action);
+        Assert.Equal("fixture-token", vault.Value);
+        Assert.Equal(1, vault.Saves);
+    }
+
+    [Fact]
+    public async Task LateRestoreAfterSignoutCannotWriteOrAuthorize()
+    {
+        var vault = new Vault("previous-session");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new AccountSessionController(new WebsiteAccountGateway(new Transport(async (op, _, ct) =>
+        {
+            if (op == WebsiteOperation.Logout) return Reply(204, "");
+            Assert.Equal(WebsiteOperation.AccountMe, op);
+            started.SetResult();
+            await release.Task.WaitAsync(ct);
+            return Reply(200, Session);
+        })), TimeProvider.System, vault);
+        var pending = controller.RestoreSavedSessionAsync(CT);
+        try
+        {
+            await started.Task.WaitAsync(CT);
+            Assert.Equal(SessionAction.Completed, (await controller.LogoutAsync(CT)).Action);
+        }
+        finally { release.TrySetResult(); }
+        Assert.Equal(SessionAction.Superseded, (await pending).Action);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Null(vault.Value);
+        Assert.Equal(0, vault.Saves);
+    }
+
+    [Fact]
+    public async Task FailedVaultSaveDoesNotPretendRememberedOrDowngradeLiveIdentity()
+    {
+        var vault = new Vault() { FailSave = true };
+        var controller = Create((op, _) => op switch
+        {
+            WebsiteOperation.Login => Reply(200, Session),
+            WebsiteOperation.ToolkitMe => Reply(200, """{"tester":true}"""),
+            _ => throw new InvalidOperationException()
+        }, vault: vault);
+        await controller.LoginAsync("test@example.invalid", "fixture", CT);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.SaveCurrentSessionAsync(CT)).Failure);
+        Assert.Null(vault.Value);
+        Assert.True(controller.View.TesterAuthorized);
+        Assert.Equal(SavedSessionState.NotSaved, controller.View.SavedSession);
+    }
+
+    [Fact]
+    public async Task ForgetSavedSessionDoesNotSignOutLiveSession()
+    {
+        var vault = new Vault();
+        var controller = Create((op, _) => op switch
+        {
+            WebsiteOperation.Login => Reply(200, Session),
+            WebsiteOperation.ToolkitMe => Reply(200, """{"tester":true}"""),
+            _ => throw new InvalidOperationException()
+        }, vault: vault);
+        await controller.LoginAsync("test@example.invalid", "fixture", CT);
+        await controller.SaveCurrentSessionAsync(CT);
+        Assert.Equal(SessionAction.Completed, (await controller.ForgetSavedSessionAsync(CT)).Action);
+        Assert.Null(vault.Value);
+        Assert.True(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task UnreadableSavedTokenNeverContactsWebsiteAndRequiresRemoval()
+    {
+        var vault = new Vault("fixture-token") { FailRead = true };
+        var controller = Create((_, _) => throw new InvalidOperationException(), vault: vault);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.RestoreSavedSessionAsync(CT)).Failure);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(SavedSessionState.Unavailable, controller.View.SavedSession);
+        Assert.Equal(ProtocolFailure.SessionStorageUnavailable, (await controller.RestoreSavedSessionAsync(CT)).Failure);
+        Assert.Equal(1, vault.Reads);
+        Assert.Equal(SessionAction.Completed, (await controller.ForgetSavedSessionAsync(CT)).Action);
+        Assert.Null(vault.Value);
     }
 }
