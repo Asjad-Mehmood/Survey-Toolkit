@@ -18,8 +18,14 @@ internal sealed partial class ToolkitWindow
     private CancellationTokenSource? _devicePoll;
 
     // the boxes live across redraws, so what is typed stays while the card is busy
-    private readonly TextBox _nameBox = new(), _emailBox = new(), _companyBox = new(), _codeBox = new();
-    private readonly PasswordBox _passwordBox = new();
+    // made when the sign-in is first drawn (not before the window exists)
+    private TextBox? _nameField, _emailField, _companyField, _codeField;
+    private PasswordBox? _passwordField;
+    private TextBox _nameBox => _nameField ??= new TextBox();
+    private TextBox _emailBox => _emailField ??= new TextBox();
+    private TextBox _companyBox => _companyField ??= new TextBox();
+    private TextBox _codeBox => _codeField ??= new TextBox();
+    private PasswordBox _passwordBox => _passwordField ??= new PasswordBox();
 
     /// <summary>The whole window before signing in (sign_in_screen.dart): the logo, the name, the account card and the version.</summary>
     private UIElement SignInScreen(bool checking)
