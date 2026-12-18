@@ -1,6 +1,6 @@
 # Phase 07 — Tool detection and package manager
 
-**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented. 152 tests passed; both Windows build modes and offline Tools page construction passed. Release validation, offline cache, streaming download/staging and bounded RoadPro archive inspection implemented; consolidated CI pending. Package execution remains disabled.
+**Status:** Initial read-only inventory rules, native Windows adapter, explicit scan controls and synthetic tests implemented. 152 tests passed; both Windows build modes and offline Tools page construction passed. Release validation, offline cache, streaming download/staging and bounded RoadPro archive inspection implemented; single foundation CI passed (157 tests, zero errors/warnings); Windows preview build is tracked separately. Package execution remains disabled.
 
 ## Audited source contract
 
@@ -55,7 +55,7 @@ Compatibility discrepancy: current website source says RoadPro requires full Aut
 - 10-minute deadline, cancellation, streaming SHA-256, bounded disk quota, declared/header/observed length checks and progress updates. Installer cap 512 MiB and RoadPro ZIP cap 32 MiB; successful bytes are published only in the isolated preview staging folder as `package.verified`, with a receipt. Failed/cancelled partial files are cleaned when possible. PE header checks are format checks, not signature checks.
 - RoadPro archive inspection allows only RoadPro.lsp, RP_PAVER.pat and README.txt at root or one shared safe folder; rejects duplicate, traversal, extra files, links, reparse points and expansion violations; streams to inert .staged files, never to Autodesk directories.
 - Tools and individual tool tabs show current/cached release status, comparison, check/stage/cancel controls. A staging success is hash integrity only; **no authentic publisher trust or authorization to launch**. No approved signer list/signing manifest is available, so all execution and installation remain disabled.
-- One consolidated CI run covers the existing foundation suite and focused synthetic package tests; no live downloads, install/uninstall or real product scans performed.
+- One consolidated foundation run passed [157 tests, zero errors/warnings](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50255596812), including five focused synthetic package tests. [Windows build](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50255596867) runs independently. No live downloads, install/uninstall or real product scans performed; further extensive interactive acceptance is deferred to a release candidate.
 
 ## Remaining implementation and gates
 
