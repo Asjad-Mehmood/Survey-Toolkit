@@ -53,8 +53,14 @@ public sealed partial class MainWindow : Window
             _navigation.Close(WorkspaceRoutes.Account);
             SyncTabs();
             PreviewBootDiagnostics.Mark("CI.AccountPane:constructed-offline");
+            if (!_navigation.Open(WorkspaceRoutes.Settings)) throw new InvalidOperationException("Settings route unavailable.");
+            SyncTabs();
+            _navigation.Close(WorkspaceRoutes.Settings);
+            SyncTabs();
+            PreviewBootDiagnostics.Mark("CI.LocalSettingsPane:constructed-offline");
         }
         _ = RefreshCatalogAsync();
+        if (!PreviewBootDiagnostics.Enabled) _ = InitializeLocalDataAsync();
     }
 
     private void OpenRoute(string id)
@@ -83,6 +89,7 @@ public sealed partial class MainWindow : Window
                 WorkspaceTabs.TabItems.Remove(old);
                 _tabs.Remove(id);
                 if (id == WorkspaceRoutes.Jobs) DetachJobControls();
+                if (id == WorkspaceRoutes.Settings) DetachLocalControls();
             }
             foreach (var id in open)
             {
@@ -196,10 +203,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateSettings(ToolkitSettings settings)
     {
-        _settings = settings;
-        ApplySettings();
-        StatusText.Text = PreviewUiPreferences.Save(settings)
-            ? "Preview preferences saved locally." : "Preferences apply now; local save was unavailable.";
+        _ = SaveLocalSettingsAsync(settings);
     }
 
     private void WindowClosed(object sender, WindowEventArgs args)

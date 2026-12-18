@@ -31,11 +31,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      # One-commit dependency graph bootstrap for Phase 06. Remove after committing
-      # generated lock files; the normal locked restore below still validates the graph.
-      - name: Generate Phase 06 SQLite NuGet lock evidence
-        id: phase06_lock_refresh
-        run: dotnet restore SurveyX.Toolkit.Foundation.slnx --force-evaluate
       - name: Restore and build platform-neutral solution
         run: |
           dotnet restore SurveyX.Toolkit.Foundation.slnx --locked-mode
@@ -43,7 +38,6 @@ jobs:
       - name: Run foundation tests
         run: dotnet run --project tests/SurveyX.Toolkit.Tests.Foundation --configuration Release --no-build
       - name: Collect dependency-lock evidence
-        if: always() && steps.phase06_lock_refresh.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: foundation-package-locks

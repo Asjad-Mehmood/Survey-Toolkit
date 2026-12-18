@@ -10,55 +10,28 @@ internal static class PreviewUiPreferences
     private static string FilePath => Path.Combine(Folder, "ui-preferences.json");
     private sealed record PreferencesFile(int Schema, ThemePreference Theme, bool CompactNavigation);
 
-    public static ToolkitSettings Load()
+    public static ToolkitSettings Load() => TryLoad(out var settings) ? settings : ToolkitSettings.Default;
+
+    public static bool TryLoad(out ToolkitSettings settings)
     {
+        settings = ToolkitSettings.Default;
         try
         {
-            if (!SafePath(Folder) || !File.Exists(FilePath) || !SafePath(FilePath)) return ToolkitSettings.Default;
+            if (!SafePath(Folder) || !File.Exists(FilePath) || !SafePath(FilePath)) return false;
             using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > 4096) return ToolkitSettings.Default;
+            if (stream.Length > 4096) return false;
             var value = JsonSerializer.Deserialize<PreferencesFile>(stream);
             if (value is { Schema: 1 } && Enum.IsDefined(value.Theme))
-                return new(value.Theme, value.CompactNavigation);
+            {
+                settings = new(value.Theme, value.CompactNavigation);
+                return true;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
         {
             // Invalid or unreadable preview preferences never prevent startup.
         }
-        return ToolkitSettings.Default;
-    }
-
-    public static bool Save(ToolkitSettings settings)
-    {
-        string? temp = null;
-        try
-        {
-            if (!Enum.IsDefined(settings.Theme) || !SafePath(Folder) || !SafePath(FilePath)) return false;
-            Directory.CreateDirectory(Folder);
-            if (!SafePath(Folder)) return false;
-            temp = Path.Combine(Folder, ".ui-" + Guid.NewGuid().ToString("N") + ".tmp");
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, new PreferencesFile(1, settings.Theme, settings.CompactNavigation));
-                stream.Flush(flushToDisk: true);
-            }
-            if (!SafePath(FilePath)) return false;
-            File.Move(temp, FilePath, overwrite: true);
-            temp = null;
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return false;
-        }
-        finally
-        {
-            if (temp is not null)
-            {
-                try { File.Delete(temp); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
-            }
-        }
+        return false;
     }
 
     internal static bool SafePath(string path)

@@ -197,21 +197,6 @@ public sealed partial class MainWindow
                 Action("Test native CSV picker", () => OpenRoute(WorkspaceRoutes.Diagnostics)))));
     }
 
-    private UIElement SettingsPage()
-    {
-        var theme = new ComboBox { Header = "Color theme", ItemsSource = new[] { "System", "Light", "Dark" }, SelectedIndex = (int)_settings.Theme };
-        theme.SelectionChanged += (_, _) =>
-        {
-            if (theme.SelectedIndex is >= 0 and <= 2) UpdateSettings(_settings with { Theme = (ThemePreference)theme.SelectedIndex });
-        };
-        var compact = new ToggleSwitch { Header = "Compact navigation", IsOn = _settings.CompactNavigation };
-        compact.Toggled += (_, _) => UpdateSettings(_settings with { CompactNavigation = compact.IsOn });
-        return Page(Section(Heading("Settings"), Secondary("Preferences apply only to this separate native preview.")),
-            Card(Section(Text("Appearance", 18, true), theme, compact)),
-            Card(Section(Text("Privacy and data", 18, true),
-                Secondary("Account connection is explicit. The preview may save an encrypted remembered session only when requested. Real projects, usage reporting and updater are not connected."))));
-    }
-
     private static UIElement HelpPage() => Page(Heading("Help"),
         Card(Section(Text("Documentation", 18, true),
             new HyperlinkButton { Content = "SurveyX Digital documentation", NavigateUri = new Uri("https://docs.surveyxdigital.com/") })),

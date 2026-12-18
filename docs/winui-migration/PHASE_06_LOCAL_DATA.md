@@ -1,6 +1,6 @@
 # Phase 06 — Local data, migration and recovery
 
-**Status:** Storage engine and read-only migration parser implemented; dependency lock refresh / regression tests underway. No actual user preferences, project folders or external tool configuration accessed or modified.
+**Status:** Storage engine and read-only migration parser implemented; 134 foundation tests passed with zero warnings and errors; generated dependency locks committed, locked-mode rerun pending. No actual user preferences, project folders or external tool configuration accessed or modified.
 
 ## Verified legacy data format
 
@@ -27,9 +27,17 @@ The expected installed location is the baseline's roaming AppData company/produc
 - Durable job metadata state and progress with optimistic revision checks, legal state transitions, 10,000-row cap, explicit interruption marking only after ownership of the single-instance lease. No automatic rerun, job payload or project file data.
 - Synthetic unit/integration fixtures for migration, stale writes, duplicate import, rollback, aborting a transaction, backup consistency, corrupt/foreign DB rejection and job recovery. Windows launch probe tests SQLite initialization, write/reopen and backup inside a new disposable fixture directory only.
 
+## Native Settings integration
+
+- Storage initializes on a worker thread after native launch. When the new SQLite preferences are still at revision zero, only previously validated native-preview appearance JSON values are migrated; source JSON is retained. If database validation fails, no new preferences are written and storage controls remain disabled.
+- Settings offers a Windows file picker for the legacy JSON, an allowlisted read-only review with actual supported values and skipped/rejected counts, explicit apply, rollback, and a verified backup action. Folder references require explicit selection; legacy device IDs are excluded from this UI. No installation or project file is opened by imported values.
+- Appearance writes use the current SQLite revision; failed writes do not apply or persist a changed preference. The preview records interrupted queued/running jobs after acquiring its single-instance lease. New durable job execution UI and a safe offline restoration wizard remain pending.
+- Native Windows CI constructs the Settings UI offline without opening a picker or changing live data. Interactive migration still requires Windows acceptance.
+
 ## Remaining acceptance
 
-- Commit generated NuGet locks and restore mandatory locked-mode validation; verify Linux and Windows SQLite runtime.
-- Wire SQLite to actual native settings and Jobs UI; migrate prior native preview JSON preferences without silently overwriting them.
-- Add explicit migration dry-run/review/apply/rollback and backup/recovery UI; preserve each user-selected original and independent project folders. Provide failure recovery without overwriting corrupt data.
+- Verify mandatory locked-mode validation from committed NuGet locks; Windows SQLite runtime verification pending.
+- [Foundation CI evidence: 134 tests passed](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50250473477).
+- Wire durable job history and actual job execution to SQLite, including shutdown/ownership and recovery UX.
+- Add an offline validated backup restoration wizard, preserving both the failed database and independent project folders; complete interactive migration/rollback/backup UI validation.
 - Test actual Windows legacy file selection with representative sanitized fixtures, interruption and restart, missing/corrupt preferences, native AppData isolation and rollback. No old tokens or WebView profile copied. Account restoration always uses the explicit Phase 05 vault and online checks.
