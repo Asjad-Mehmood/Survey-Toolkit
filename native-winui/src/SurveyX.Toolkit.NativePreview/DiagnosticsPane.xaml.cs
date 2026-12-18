@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.Web.WebView2.Core;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -9,6 +11,12 @@ namespace SurveyX.Toolkit.NativePreview;
 
 public sealed partial class DiagnosticsPane : UserControl, IDisposable
 {
+    private readonly TextBlock EnvironmentStatus = Status("");
+    private readonly TextBlock FileStatus = Status("No file selected");
+    private readonly TextBlock BrowserStatus = Status("Not initialized");
+    private readonly TextBlock TrayStatus = Status("Not active");
+    private readonly Grid BrowserHost = new();
+    private readonly Button BrowserButton;
     private readonly PreviewTray _tray = new();
     private WebView2? _browser;
     private bool _closed;
@@ -18,8 +26,61 @@ public sealed partial class DiagnosticsPane : UserControl, IDisposable
 
     public DiagnosticsPane()
     {
-        InitializeComponent();
+        BrowserButton = Command("Initialize WebView2 test", InitializeBrowser_Click);
+        var stack = new StackPanel { MaxWidth = 1080, Spacing = 24, Padding = new Thickness(32, 28, 32, 32) };
+        stack.Children.Add(Panel(Heading("Diagnostics", 30),
+            Description("Isolated Windows compatibility checks. No account, installation or production settings are accessed.")));
+        stack.Children.Add(Card("Environment", EnvironmentStatus, Command("Check environment", CheckEnvironment_Click)));
+        stack.Children.Add(Card("Native file picker", Description("Choose a synthetic CSV. Only its file name is displayed."),
+            Command("Choose a CSV", PickFile_Click), FileStatus));
+        stack.Children.Add(Card("Embedded browser compatibility",
+            Description("Loads an offline sample using a separate preview profile. No account or external website is loaded."),
+            BrowserButton, BrowserStatus, BrowserHost));
+        stack.Children.Add(Card("Windows notification area",
+            Description("Create a temporary preview tray icon and request a test notification. The icon is removed on exit."),
+            Command("Test tray notification", TestTray_Click), Command("Remove preview icon", RemoveTray_Click), TrayStatus));
+        Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         ShowEnvironment();
+    }
+
+    private static StackPanel Panel(params UIElement[] children)
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        foreach (var child in children) panel.Children.Add(child);
+        return panel;
+    }
+
+    private static Border Card(string title, params UIElement[] children)
+    {
+        var panel = Panel(Heading(title, 18));
+        foreach (var child in children) panel.Children.Add(child);
+        return new Border
+        {
+            Child = panel,
+            Style = (Style)global::Microsoft.UI.Xaml.Application.Current.Resources["SurveyCardStyle"]
+        };
+    }
+
+    private static TextBlock Heading(string text, double size) => new()
+    {
+        Text = text, FontSize = size, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap
+    };
+
+    private static TextBlock Description(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+
+    private static TextBlock Status(string text)
+    {
+        var block = Description(text);
+        AutomationProperties.SetLiveSetting(block, AutomationLiveSetting.Polite);
+        return block;
+    }
+
+    private static Button Command(string label, RoutedEventHandler handler)
+    {
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left };
+        button.Click += handler;
+        return button;
     }
 
     private void ShowEnvironment()

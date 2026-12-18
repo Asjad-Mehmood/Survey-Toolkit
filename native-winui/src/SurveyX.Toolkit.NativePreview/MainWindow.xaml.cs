@@ -11,6 +11,7 @@ namespace SurveyX.Toolkit.NativePreview;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly Grid ShellRoot = new();
     private readonly WorkspaceNavigation _navigation = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ServiceProvider _services;
@@ -24,9 +25,10 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:start");
-        InitializeComponent();
-        PreviewBootDiagnostics.Mark("MainWindow.InitializeComponent:done");
+        PreviewBootDiagnostics.Mark("MainWindow.Root:start");
+        Title = "SurveyX Toolkit · Native Preview";
+        Content = ShellRoot;
+        PreviewBootDiagnostics.Mark("MainWindow.Root:done");
         InitializeShell();
         PreviewBootDiagnostics.Mark("MainWindow.InitializeShell:done");
         _services = PreviewComposition.Build(TextWriter.Null);

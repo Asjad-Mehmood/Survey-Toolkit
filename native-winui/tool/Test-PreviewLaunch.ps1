@@ -31,9 +31,19 @@ try {
             break
         }
         if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'SurveyX Toolkit*') {
-            $evidence.status = 'window-observed'
-            $evidence.windowTitle = $p.MainWindowTitle
-            break
+            # Observe a stable window, not a briefly created handle before a startup crash.
+            Start-Sleep -Seconds 3
+            $p.Refresh()
+            if ($p.HasExited) {
+                $evidence.status = 'failed'
+                $evidence.reason = "Process exited during window stability observation (exit $($p.ExitCode))."
+                break
+            }
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -like 'SurveyX Toolkit*') {
+                $evidence.status = 'window-observed'
+                $evidence.windowTitle = $p.MainWindowTitle
+                break
+            }
         }
         Start-Sleep -Milliseconds 250
     }
@@ -59,4 +69,4 @@ try {
     $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run.FullName 'launch-smoke.json') -Encoding utf8
 }
 Write-Host ($evidence | ConvertTo-Json -Compress)
-if ($evidence.status -eq 'failed') { throw $evidence.reason }
+if ($evidence.status -ne 'window-observed') { throw $evidence.reason }

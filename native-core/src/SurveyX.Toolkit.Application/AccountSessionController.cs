@@ -1,0 +1,280 @@
+using SurveyX.Toolkit.Contracts;
+
+namespace SurveyX.Toolkit.Application;
+
+public enum SessionState { SignedOut, VerificationRequired, SignedIn, Offline, Unverified }
+public enum SessionAction { Completed, Busy, Superseded, VerificationRequired, Failed, Cancelled }
+
+/// <summary>Token-free UI state. Identity is not proof of tester authorization.</summary>
+public sealed record SessionView(SessionState State, bool TesterAuthorized, AccountIdentity? Identity,
+    string? VerificationDestination, ProtocolFailure? Failure);
+public sealed record SessionOutcome(SessionAction Action, ProtocolFailure? Failure = null);
+
+/// <summary>Memory-only session state machine. Does not access disk, launch a browser or
+/// transfer credentials. Only a recent positive server permission check grants tester access.
+/// No concurrent sign-in or refresh; sign-out immediately invalidates late results.</summary>
+public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProvider clock) : IAccountStatus
+{
+    private static readonly TimeSpan PermissionLifetime = TimeSpan.FromMinutes(5);
+    private readonly object _gate = new();
+    private long _epoch;
+    private bool _busy, _signingOut;
+    private string? _token;
+    private AccountIdentity? _identity;
+    private VerificationChallenge? _challenge;
+    private SessionState _state;
+    private ProtocolFailure? _failure;
+    private long? _permissionAt;
+    private bool _tester;
+
+    public SessionView View
+    {
+        get
+        {
+            lock (_gate)
+                return new(_state, HasFreshPermission(), _identity, _challenge?.SentTo, _failure);
+        }
+    }
+
+    public ValueTask<AccountSnapshot> GetStatusAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        lock (_gate)
+            return ValueTask.FromResult(new AccountSnapshot(_state switch
+            {
+                SessionState.SignedOut or SessionState.VerificationRequired => AccountAccess.Anonymous,
+                SessionState.Offline => AccountAccess.Offline,
+                SessionState.SignedIn when HasFreshPermission() => AccountAccess.Authorized,
+                SessionState.SignedIn when PermissionIsFresh() => AccountAccess.Denied,
+                _ => AccountAccess.Unknown
+            }));
+    }
+
+    public Task<SessionOutcome> LoginAsync(string email, string password, CancellationToken token = default) =>
+        AuthenticateAsync(ct => accounts.LoginAsync(email, password, ct), token);
+
+    public Task<SessionOutcome> RegisterAsync(string name, string email, string password, string? organization,
+        CancellationToken token = default) =>
+        AuthenticateAsync(ct => accounts.RegisterAsync(name, email, password, organization, ct), token);
+
+    private Task<SessionOutcome> AuthenticateAsync(Func<CancellationToken, Task<ProtocolResult<AuthenticationAttempt>>> work,
+        CancellationToken token) => RunAsync(async (epoch, ct) =>
+    {
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            if (_token is not null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            Clear(SessionState.SignedOut);
+        }
+        var result = await work(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (result is ProtocolResult<AuthenticationAttempt>.Success success)
+        {
+            if (success.Value is AuthenticationAttempt.NeedsVerification verify)
+            {
+                lock (_gate)
+                {
+                    if (_epoch != epoch) return new(SessionAction.Superseded);
+                    _challenge = verify.Challenge;
+                    _state = SessionState.VerificationRequired;
+                    return new(SessionAction.VerificationRequired);
+                }
+            }
+            if (success.Value is AuthenticationAttempt.SignedIn signedIn)
+                return await EstablishAsync(epoch, signedIn.Session, null, ct).ConfigureAwait(false);
+        }
+        return SetFailure(epoch, FailureOf(result), preserveSession: false);
+    }, token);
+
+    public Task<SessionOutcome> VerifyAsync(string code, CancellationToken token = default) =>
+        RunAsync(async (epoch, ct) =>
+        {
+            VerificationChallenge? challenge;
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                challenge = _challenge;
+            }
+            if (challenge is null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+            var result = await accounts.VerifyEmailAsync(challenge, code, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (result is ProtocolResult<AccountSession>.Success success)
+                return await EstablishAsync(epoch, success.Value, null, ct).ConfigureAwait(false);
+            return SetFailure(epoch, FailureOf(result), preserveSession: true);
+        }, token);
+
+    public Task<SessionOutcome> ResendAsync(CancellationToken token = default) => RunAsync(async (epoch, ct) =>
+    {
+        VerificationChallenge? challenge;
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            challenge = _challenge;
+        }
+        if (challenge is null) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+        var result = await accounts.ResendVerificationAsync(challenge, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            if (result is ProtocolResult<VerificationChallenge>.Success success)
+            {
+                _challenge = success.Value;
+                _failure = null;
+                return new(SessionAction.VerificationRequired);
+            }
+            _failure = FailureOf(result);
+            return new(SessionAction.Failed, _failure);
+        }
+    }, token);
+
+    /// <summary>Explicit restoration from a trusted credential source. A token alone grants nothing.</summary>
+    public Task<SessionOutcome> RestoreAsync(string bearer, CancellationToken token = default) =>
+        RunAsync(async (epoch, ct) =>
+        {
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                if (_token is not null || !ValidBearer(bearer)) return new(SessionAction.Failed, ProtocolFailure.InvalidRequest);
+                Clear(SessionState.Unverified);
+            }
+            var result = await accounts.RestoreAsync(bearer, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (result is ProtocolResult<AccountSession>.Success success)
+                return await EstablishAsync(epoch, success.Value, bearer, ct).ConfigureAwait(false);
+            return SetFailure(epoch, FailureOf(result), preserveSession: false);
+        }, token);
+
+    /// <summary>Revokes prior permission before requesting new proof, not after a failed request.</summary>
+    public Task<SessionOutcome> RefreshPermissionAsync(CancellationToken token = default) =>
+        RunAsync(async (epoch, ct) =>
+        {
+            string? bearer;
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                bearer = _token;
+                _permissionAt = null;
+                _tester = false;
+                if (bearer is not null) _state = SessionState.Unverified;
+            }
+            return bearer is null
+                ? new(SessionAction.Failed, ProtocolFailure.InvalidRequest)
+                : await CheckPermissionAsync(epoch, bearer, ct).ConfigureAwait(false);
+        }, token);
+
+    /// <summary>Local sign-out happens before networking. A failed server revocation is
+    /// explicitly reported; no stale login response can restore the local session.</summary>
+    public async Task<SessionOutcome> LogoutAsync(CancellationToken token = default)
+    {
+        string? bearer;
+        lock (_gate)
+        {
+            if (_signingOut) return new(SessionAction.Busy);
+            _signingOut = true;
+            _epoch++;
+            bearer = _token;
+            Clear(SessionState.SignedOut);
+        }
+        try
+        {
+            if (bearer is null) return new(SessionAction.Completed);
+            token.ThrowIfCancellationRequested();
+            var result = await accounts.LogoutAsync(bearer, token).ConfigureAwait(false);
+            return result is ProtocolResult<Acknowledgement>.Success
+                ? new(SessionAction.Completed) : new(SessionAction.Failed, FailureOf(result));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(SessionAction.Cancelled); }
+        finally { lock (_gate) _signingOut = false; }
+    }
+
+    private async Task<SessionOutcome> EstablishAsync(long epoch, AccountSession session, string? fallback, CancellationToken ct)
+    {
+        string? bearer = session.Token ?? fallback;
+        if (!ValidBearer(bearer) || string.IsNullOrWhiteSpace(session.User.Id) || string.IsNullOrWhiteSpace(session.User.Email))
+            return SetFailure(epoch, ProtocolFailure.InvalidResponse, preserveSession: false);
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            _token = bearer;
+            _identity = session.User;
+            _challenge = null;
+            _state = SessionState.Unverified;
+            _failure = null;
+            _permissionAt = null;
+            _tester = false;
+        }
+        return await CheckPermissionAsync(epoch, bearer!, ct).ConfigureAwait(false);
+    }
+
+    private async Task<SessionOutcome> CheckPermissionAsync(long epoch, string bearer, CancellationToken ct)
+    {
+        var result = await accounts.PermissionAsync(bearer, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (result is not ProtocolResult<ToolkitPermission>.Success success)
+            return SetFailure(epoch, FailureOf(result), preserveSession: true);
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            _permissionAt = clock.GetTimestamp();
+            _tester = success.Value.IsTester;
+            _state = SessionState.SignedIn;
+            _failure = null;
+            return new(SessionAction.Completed);
+        }
+    }
+
+    private SessionOutcome SetFailure(long epoch, ProtocolFailure reason, bool preserveSession)
+    {
+        lock (_gate)
+        {
+            if (_epoch != epoch) return new(SessionAction.Superseded);
+            _permissionAt = null;
+            _tester = false;
+            if (!preserveSession || (_token is not null && reason is (ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden)))
+                Clear(SessionState.SignedOut);
+            if (_token is not null)
+                _state = IsUnavailable(reason) ? SessionState.Offline : SessionState.Unverified;
+            else if (_challenge is null && IsUnavailable(reason))
+                _state = SessionState.Offline;
+            _failure = reason;
+            return new(SessionAction.Failed, reason);
+        }
+    }
+
+    private async Task<SessionOutcome> RunAsync(Func<long, CancellationToken, Task<SessionOutcome>> work, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return new(SessionAction.Cancelled);
+        long epoch;
+        lock (_gate)
+        {
+            if (_busy || _signingOut) return new(SessionAction.Busy);
+            _busy = true;
+            epoch = _epoch;
+        }
+        try { return await work(epoch, token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(SessionAction.Cancelled); }
+        finally { lock (_gate) _busy = false; }
+    }
+
+    private void Clear(SessionState state)
+    {
+        _token = null;
+        _identity = null;
+        _challenge = null;
+        _permissionAt = null;
+        _tester = false;
+        _failure = null;
+        _state = state;
+    }
+
+    private bool PermissionIsFresh() => _permissionAt is long at &&
+        clock.GetElapsedTime(at) is var elapsed && elapsed >= TimeSpan.Zero && elapsed < PermissionLifetime;
+    private bool HasFreshPermission() => _tester && _state == SessionState.SignedIn && PermissionIsFresh();
+    private static bool IsUnavailable(ProtocolFailure reason) =>
+        reason is ProtocolFailure.NetworkUnavailable or ProtocolFailure.TimedOut or ProtocolFailure.ServiceUnavailable;
+    private static bool ValidBearer(string? bearer) => bearer is { Length: > 0 and <= 8192 } &&
+        bearer.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or '+' or '/' or '=');
+    private static ProtocolFailure FailureOf<T>(ProtocolResult<T> result) =>
+        result is ProtocolResult<T>.Failure failure ? failure.Code : ProtocolFailure.InvalidResponse;
+}

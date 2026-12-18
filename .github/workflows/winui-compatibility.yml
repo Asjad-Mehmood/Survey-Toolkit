@@ -39,9 +39,9 @@ jobs:
         run: ./tool/Build-Preview.ps1 -Mode Both
       - name: Probe native preview launch in Windows runner
         id: launch_probe
-        continue-on-error: true
         run: ./tool/Test-PreviewLaunch.ps1
       - name: Upload preview build evidence
+        if: always() && steps.launch_probe.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: native-preview-build-evidence
@@ -54,6 +54,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload self-contained internal preview
+        if: always() && steps.launch_probe.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: native-preview-win-x64

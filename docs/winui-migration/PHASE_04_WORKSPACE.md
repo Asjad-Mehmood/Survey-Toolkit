@@ -1,6 +1,6 @@
 # Phase 04 — Native workspace and Fluent design system
 
-**Status:** Native shell compiled in both Windows modes; initial launch probe failed before displaying a window. Instrumented retry located a XamlParseException (0x802B000A) in MainWindow.InitializeComponent before service initialization. The shell is now constructed with strongly typed native controls; validation is pending. Preview only; no production release or replacement.
+**Status:** Native shell compiled in both Windows modes; initial launch probe failed before displaying a window. Instrumented retry located a XamlParseException (0x802B000A) in MainWindow.InitializeComponent before service initialization. Both builds in run 50246338948 succeeded but a minimal Window XAML root still failed at the loader. MainWindow and DiagnosticsPane now construct their controls entirely in C#; another runtime validation is pending. Preview only; no production release or replacement.
 
 ## Implemented
 
