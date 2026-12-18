@@ -42,6 +42,7 @@ $routes = [ordered]@{
     'help' = 'Survey-Toolkit-Help'
     'tools/folder-manager' = 'Survey-Toolkit-FolderManager'
     'account' = 'Survey-Toolkit-SignIn'
+    'community' = 'Survey-Toolkit-Community'
 }
 $env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
 try {

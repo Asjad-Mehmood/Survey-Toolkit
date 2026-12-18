@@ -53,6 +53,10 @@ public static class OldToolkit
         string? theme = Obj(Old("settings"))?["theme"] is JsonValue th && th.TryGetValue<string>(out var name) ? name : null;
         if (store.Read("theme") is null && theme is "dark" or "light") { store.Write("theme", theme); keys.Add("theme"); }
 
+        // the community invitation is shown once per person: not again in the new Toolkit
+        if (store.Read("community-intro") is null && prefs.TryGetPropertyValue("flutter.sx.community.intro", out var seen) && seen is JsonValue sv && sv.TryGetValue<bool>(out bool was) && was)
+        { store.Write("community-intro", "shown"); keys.Add("community-intro"); }
+
         string? token = Obj(Old("account"))?["token"] is JsonValue t && t.TryGetValue<string>(out var tok) && tok.Length is > 10 and < 4096 ? tok : null;
         return new(keys, token);
     }

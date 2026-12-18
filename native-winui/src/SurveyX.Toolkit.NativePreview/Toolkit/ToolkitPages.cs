@@ -69,6 +69,7 @@ internal sealed partial class ToolkitWindow
                 note.Children.Add(or);
                 Grid.SetRow(note, 1);
                 Children.Add(note);
+                return;
             }
             _web = new WebView2 { DefaultBackgroundColor = t.Background };
             Grid.SetRow(_web, 1);
@@ -185,12 +186,12 @@ internal sealed partial class ToolkitWindow
         return page;
     }
 
-    /// <summary>Buttons in a row that wraps (nulls left out).</summary>
+    /// <summary>Buttons in a row that wraps onto the next line when the card is narrow (nulls left out).</summary>
     private static UIElement Wrap(params UIElement?[] items)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        foreach (var i in items) if (i is not null) row.Children.Add(i);
-        return new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled };
+        var panel = new WrapPanel { Gap = 10 };
+        foreach (var i in items) if (i is not null) panel.Children.Add(i);
+        return panel;
     }
 
     /// <summary>Auto Drafting and Project Folder Manager run as their own programs: how to open them.</summary>
@@ -309,14 +310,13 @@ internal sealed partial class ToolkitWindow
         string mode = _store.Read(ThemeKey) ?? "system";
         page.Children.Add(Ui.Panel(_t, "Appearance", [
             Ui.Row(_t, "Theme", Ui.Segments(_t, [("system", "As Windows"), ("light", "Light"), ("dark", "Dark")], mode, m => { _store.Write(ThemeKey, m); _t = new ToolkitTheme(DarkFor(m)); Render(); })),
-            Ui.Row(_t, "Small sidebar", Toggle(_store.Read(SidebarKey) == "small", on => { _store.Write(SidebarKey, on ? "small" : "full"); Render(); }), "Only the icons, for more room"),
         ]));
 
         // updates: when the Toolkit checks, start with Windows, and how each installed tool is updated
         var rows = new List<UIElement>();
         var startState = PreviewStartup.Read();
         bool startKnown = PreviewStartup.IsInstalled && startState is PreviewStartup.State.Enabled or PreviewStartup.State.Disabled;
-        var startToggle = Toggle(startState == PreviewStartup.State.Enabled, on => { if (!PreviewStartup.Set(on)) Render(); }, startKnown);
+        var startToggle = Toggle(startState == PreviewStartup.State.Enabled, on => { PreviewStartup.Set(on); Render(); }, startKnown);
         rows.Add(Ui.Row(_t, "Start with Windows and keep running in the tray", startToggle,
             !PreviewStartup.IsInstalled ? "Available once the Toolkit is installed (not for a copy run from a download folder)."
             : startState == PreviewStartup.State.Conflict ? "Another start-up entry with this name exists, so the Toolkit leaves it alone."
@@ -367,16 +367,29 @@ internal sealed partial class ToolkitWindow
         return g;
     }
 
-    /// <summary>A switch with no words beside it (the row says what it is).</summary>
-    private ToggleSwitch Toggle(bool on, Action<bool> changed, bool enabled = true)
+    /// <summary>A switch drawn as the Flutter Toolkit's (a 52 × 32 track, a small grey thumb off, a white one on).</summary>
+    private Button Toggle(bool on, Action<bool> changed, bool enabled = true)
     {
-        var s = new ToggleSwitch { IsOn = on, IsEnabled = enabled, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, -4, -110, -4) };
-        s.Resources["ToggleSwitchFillOn"] = B(_t.Action);
-        s.Resources["ToggleSwitchFillOnPointerOver"] = B(_t.Action);
-        s.Resources["ToggleSwitchFillOff"] = B(_t.CardSoft);
-        s.Resources["ToggleSwitchStrokeOff"] = B(_t.Line);
-        s.Toggled += (_, _) => changed(s.IsOn);
-        return s;
+        var track = new Border
+        {
+            Width = 52, Height = 32, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2),
+            Background = B(on ? _t.Action : _t.CardSoft), BorderBrush = B(on ? _t.Action : _t.Line),
+            Child = new Border
+            {
+                Width = on ? 24 : 16, Height = on ? 24 : 16, CornerRadius = new CornerRadius(12),
+                Background = B(on ? (_t.Dark ? Hex(0x0A1A36) : Microsoft.UI.Colors.White) : _t.Muted),
+                HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(on ? 0 : 6, 0, on ? 2 : 0, 0),
+            },
+            Opacity = enabled ? 1 : 0.5,
+        };
+        var b = new Button { Content = track, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = B(Microsoft.UI.Colors.Transparent), IsEnabled = enabled, CornerRadius = new CornerRadius(16) };
+        b.Resources["ButtonBackgroundPointerOver"] = B(Microsoft.UI.Colors.Transparent);
+        b.Resources["ButtonBackgroundPressed"] = B(Microsoft.UI.Colors.Transparent);
+        b.Resources["ButtonBackgroundDisabled"] = B(Microsoft.UI.Colors.Transparent);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, on ? "On" : "Off");
+        b.Click += (_, _) => changed(!on);
+        return b;
     }
 
     // ------------------------------------------------------------------ Help (support/help.dart)
@@ -384,7 +397,7 @@ internal sealed partial class ToolkitWindow
     /// <summary>The Help box: what's new, the community, the guide, reporting a problem, the log and the licences.</summary>
     private async Task ShowHelpAsync()
     {
-        if (_root.XamlRoot is null) return;
+        if (_root.XamlRoot is null || _dialogOpen) return;
         var places = Places.FromEnvironment();
         ContentDialog? dialog = null;
         var list = new StackPanel { Spacing = 0 };
@@ -415,23 +428,20 @@ internal sealed partial class ToolkitWindow
             list.Children.Add(b);
         }
         Item(ToolkitTheme.NewReleases, "What's new", "The changes in each version", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/whats-new/survey-toolkit"));
-        Item(ToolkitTheme.Groups, "Community", "Ask surveyors, and see answers from people who use Survey Toolkit", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/surveying-community/join"));
+        Item(ToolkitTheme.Groups, "Community", "Ask surveyors, and see answers from people who use Survey Toolkit", () => _ = ShowCommunityAsync(intro: false));
         Item("\uE736", "User guide", "How to use Survey Toolkit", () => WindowsToolHost.OpenInBrowser("https://www.surveyxdigital.com/toolkit"));
         Item("\uE765", "Keyboard shortcuts", "Ctrl+1 Home, Ctrl+2 to Ctrl+7 the apps, Ctrl+, Settings, F1 Help", () => { });
         Item(ToolkitTheme.BugReport, "Report a problem", "Tell us what went wrong; the version is sent with it",
             () => WindowsToolHost.OpenInBrowser($"https://www.surveyxdigital.com/contact?topic=problem&app={Uri.EscapeDataString("Survey Toolkit")}&version={Uri.EscapeDataString(PreviewBuild.Version)}&platform=Windows"));
         Item("\uE838", "Support log", "The file to attach when you report a problem", () => { if (Directory.Exists(places.Toolkit)) OpenFolder(places.Toolkit); });
         Item(ToolkitTheme.Gavel, "Open-source licences", "The free software Survey Toolkit is built with", () => _ = LicencesAsync());
-        dialog = new ContentDialog
-        {
-            XamlRoot = _root.XamlRoot,
-            Content = new ScrollViewer { Content = list, MaxWidth = 440 },
-            CloseButtonText = "Close",
-            RequestedTheme = _t.ElementTheme,
-        };
-        dialog.Resources["ContentDialogMaxWidth"] = 480.0;
-        try { await dialog.ShowAsync(); }
-        catch (Exception) { } // one dialog at a time
+        var close = Ui.Quiet(_t, "Close", null, (_, _) => dialog?.Hide());
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        close.Margin = new Thickness(0, 4, 0, 0);
+        list.Children.Add(close);
+        dialog = Box(new ScrollViewer { Content = list }, 440, new Thickness(16, 20, 16, 12));
+        // the box closes first; what comes next opens from the window behind it
+        await ShowBoxAsync(dialog);
     }
 
     /// <summary>The open-source licences: the fonts and icons inside, and what the Toolkit is built on.</summary>
@@ -443,12 +453,14 @@ internal sealed partial class ToolkitWindow
         string text = fonts.Trim() + "\n\n.NET, the Windows App SDK (WinUI 3) and the WebView2 control\n  Copyright Microsoft Corporation. MIT License.";
         var body = Ui.Text(text, 12.5, _t.Ink, wrap: true);
         body.IsTextSelectionEnabled = true;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = _root.XamlRoot, Title = "Open-source licences", Content = new ScrollViewer { Content = body, MaxHeight = 420 },
-            CloseButtonText = "Close", RequestedTheme = _t.ElementTheme,
-        };
-        try { await dialog.ShowAsync(); }
-        catch (Exception) { }
+        var box = new StackPanel { Spacing = 12 };
+        box.Children.Add(Ui.Text("Open-source licences", 16, _t.Ink, FontWeights.SemiBold));
+        box.Children.Add(new ScrollViewer { Content = body, MaxHeight = 420 });
+        ContentDialog? dialog = null;
+        var close = Ui.Quiet(_t, "Close", null, (_, _) => dialog?.Hide());
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        box.Children.Add(close);
+        dialog = Box(box, 520, new Thickness(20, 20, 20, 12));
+        await ShowBoxAsync(dialog);
     }
 }

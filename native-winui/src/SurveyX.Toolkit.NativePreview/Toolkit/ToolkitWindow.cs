@@ -127,6 +127,7 @@ internal sealed partial class ToolkitWindow : Window
             catch (Exception) { }
             finally { _oldSignIn = null; _restored = true; }
             QueueRender();
+            _ = CommunityIntroAsync();
         }
         if (_auto is null)
         {
@@ -160,6 +161,7 @@ internal sealed partial class ToolkitWindow : Window
             case "updates": _filter = "updates"; break;
             case "home": case "settings": case "account": _route = capture; break;
             case "help": _root.Loaded += (_, _) => _ = ShowHelpAsync(); break;
+            case "community": _root.Loaded += (_, _) => _ = ShowCommunityAsync(intro: true); break;
             default:
                 if (capture.StartsWith("tools/", StringComparison.Ordinal)) _route = capture["tools/".Length..];
                 break;

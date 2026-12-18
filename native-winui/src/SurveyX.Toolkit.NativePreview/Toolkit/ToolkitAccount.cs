@@ -100,13 +100,13 @@ internal sealed partial class ToolkitWindow
         var c = _account.Controller;
         var card = new StackPanel { Spacing = 12 };
         card.Children.Add(Ui.Text("Your SurveyX Digital account", 14, _t.Ink, FontWeights.SemiBold));
-        if (c is null)
+        if (c is null && !_sample)
         {
-            card.Children.Add(Ui.Text(_sample ? "Signing in is switched off in this preview." : "The account can't be reached just now.", 13, _t.Muted, wrap: true));
+            card.Children.Add(Ui.Text("The account can't be reached just now.", 13, _t.Muted, wrap: true));
             return Ui.Card(_t, card, padding: new Thickness(16), raised: false);
         }
-        var v = c.View;
-        if (v.State == SessionState.VerificationRequired)
+        var v = c?.View;
+        if (c is not null && v!.State == SessionState.VerificationRequired)
         {
             card.Children.Add(Ui.Text($"We sent a 6-digit code to {v.VerificationDestination}. Type it here to confirm your email. Not there? Look in Spam.", 13, _t.Muted, wrap: true));
             var code = Boxed(_codeBox, "Code");
@@ -117,7 +117,7 @@ internal sealed partial class ToolkitWindow
             more.Children.Add(Ui.Quiet(_t, "Back", null, (_, _) => _ = AccountAsync(async () => { await c.LogoutAsync(_life.Token); return null; })));
             card.Children.Add(more);
         }
-        else if (v is { State: SessionState.DevicePending, Device: { } device })
+        else if (c is not null && v is { State: SessionState.DevicePending, Device: { } device })
         {
             card.Children.Add(Ui.Text("Your browser is open at surveyxdigital.com. Sign in there (Google works), then confirm this code:", 13, _t.Muted, wrap: true));
             var code = Ui.Text(device.Code, 26, _t.Ink, FontWeights.Bold, family: Mono);
@@ -146,6 +146,7 @@ internal sealed partial class ToolkitWindow
                 string e = _emailBox.Text.Trim(), p = _passwordBox.Password;
                 _ = AccountAsync(async () =>
                 {
+                    if (c is null) return "Signing in is switched off in this preview.";
                     if (e.Length == 0 || p.Length == 0) return "Type your email and password.";
                     var outcome = _accountStep == "signin"
                         ? await c.LoginAsync(e, p, _life.Token)
@@ -154,10 +155,11 @@ internal sealed partial class ToolkitWindow
                     return outcome.Action == SessionAction.VerificationRequired ? null : Failure(outcome);
                 });
             }, enabled: !_accountBusy)));
-            var browser = Ui.Outlined(_t, "Sign in with the browser (Google)", ToolkitTheme.OpenInBrowserIcon, (_, _) => _ = StartDeviceAsync(c), enabled: !_accountBusy);
+            var browser = Ui.Outlined(_t, "Sign in with the browser (Google)", ToolkitTheme.OpenInBrowserIcon, (_, _) => { if (c is not null) _ = StartDeviceAsync(c); }, enabled: !_accountBusy);
             card.Children.Add(Wide(browser));
             var forgot = Ui.Quiet(_t, "Forgot the password?", null, (_, _) => _ = AccountAsync(async () =>
             {
+                if (c is null) return "Signing in is switched off in this preview.";
                 if (_emailBox.Text.Trim().Length == 0) return "Type your email first.";
                 await c.ForgotPasswordAsync(_emailBox.Text.Trim(), _life.Token);
                 return "If that email has an account, a link to set a new password is on its way.";

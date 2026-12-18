@@ -615,6 +615,18 @@ public sealed class OldToolkitTests
     }
 
     [Fact]
+    public void TheCommunityInvitationIsNotShownTwice()
+    {
+        var store = ToolkitStore.Memory();
+        var r = OldToolkit.Import(store, """{"flutter.sx.community.intro":true}""");
+        Assert.Equal("shown", store.Read("community-intro"));
+        Assert.Contains("community-intro", r.Keys);
+        var fresh = ToolkitStore.Memory();
+        OldToolkit.Import(fresh, """{"flutter.sx.community.intro":false}""");
+        Assert.Null(fresh.Read("community-intro"));
+    }
+
+    [Fact]
     public void NeverOverwritesWhatTheNewToolkitHas()
     {
         var store = ToolkitStore.Memory();
