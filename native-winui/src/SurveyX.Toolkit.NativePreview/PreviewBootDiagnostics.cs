@@ -23,7 +23,7 @@ internal static class PreviewBootDiagnostics
             // the message and where it happened (the CI probe only: no user data is in it)
             string detail = exception is null ? "" :
                 " | " + new string(exception.Message.Take(1024).Select(c => char.IsControl(c) ? ' ' : c).ToArray()) +
-                " | " + string.Join(" <- ", (exception.StackTrace ?? "").Split('\n').Take(6).Select(l => l.Trim()));
+                " | " + string.Join(" <- ", (exception.StackTrace ?? "").Split('\n').Where(l => l.Contains("SurveyX", StringComparison.Ordinal)).Take(6).Select(l => l.Trim()));
             string error = exception is null ? "" :
                 $" | {exception.GetType().FullName} | 0x{exception.HResult.ToString("X8", CultureInfo.InvariantCulture)}" + detail;
             File.AppendAllText(FilePath, DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) +
