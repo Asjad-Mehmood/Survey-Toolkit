@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using SurveyX.Engine.Core;
 using SurveyX.Toolkit.Application;
 using SurveyX.Toolkit.Contracts;
+using SurveyX.Toolkit.Infrastructure;
 
 namespace SurveyX.Toolkit.NativePreview;
 
@@ -62,7 +63,7 @@ public sealed partial class MainWindow
         if (_closed) return;
         if (_jobSummary is not null) _jobSummary.Text = _jobStatus;
         if (_jobProgress is not null) _jobProgress.Value = _progress;
-        if (_jobStart is not null) _jobStart.IsEnabled = _sampleCancellation is null && _localDatabase is not null;
+        if (_jobStart is not null) _jobStart.IsEnabled = _sampleCancellation is null && _localDatabase is not null && !_localBusy && !_restoreScheduled;
         if (_jobCancel is not null) _jobCancel.IsEnabled = _sampleCancellation is not null && !_jobFinalizing;
     }
 
@@ -90,7 +91,7 @@ public sealed partial class MainWindow
 
     private async Task RunSampleAsync()
     {
-        if (_closed || _sampleCancellation is not null) return;
+        if (_closed || _sampleCancellation is not null || _localBusy || _restoreScheduled) return;
         if (_localDatabase is not { } db)
         {
             _jobStatus = "Persistent job storage must be ready before starting.";
@@ -102,14 +103,22 @@ public sealed partial class MainWindow
         _progress = 0;
         _jobStatus = "Calculating synthetic grid distances…";
         UpdateJobControls();
-        var progress = new DispatchProgress(value => DispatcherQueue.TryEnqueue(() =>
+        RefreshLocalControls();
+        DurableJobCheckpoint? checkpoint = null;
+        var progress = new DispatchProgress(value =>
+        {
+            // The scheduler calls progress on its worker; durable writes are throttled there.
+            if (checkpoint?.Report(value.Percent) is LocalResult<DurableJob>.Failure)
+                throw new IOException("Durable progress checkpoint failed.");
+            DispatcherQueue.TryEnqueue(() =>
         {
             if (!_closed && ReferenceEquals(_sampleCancellation, source))
             {
                 _progress = Math.Max(_progress, value.Percent);
                 UpdateJobControls();
             }
-        }));
+            });
+        });
         DurableJob? durable = null;
         try
         {
@@ -134,6 +143,7 @@ public sealed partial class MainWindow
                 return;
             }
             durable = running.Value;
+            checkpoint = new DurableJobCheckpoint(db, running.Value);
             if (_closed) return; // Next launch will recover this record.
             var scheduler = _services.GetRequiredService<BoundedJobScheduler>();
             var result = await scheduler.RunAsync((token, report) =>
@@ -163,10 +173,9 @@ public sealed partial class MainWindow
                 JobState.Cancelled => DurableJobState.Cancelled,
                 _ => DurableJobState.Failed
             };
-            var finalProgress = finalState == DurableJobState.Completed ? 100 : _progress;
-            var recorded = await Task.Run(() => db.UpdateJob(running.Value.Id, running.Value.Revision, finalState, finalProgress));
+            var recorded = await Task.Run(() => checkpoint.Finish(finalState));
             if (_closed) return;
-            if (recorded is not LocalResult<DurableJob>.Success)
+            if (recorded is not LocalResult<DurableJob>.Success saved || saved.Value.State != finalState)
             {
                 _jobStatus = "Calculation ended, but its final checkpoint could not be saved. No result published.";
                 return;
@@ -188,7 +197,7 @@ public sealed partial class MainWindow
         catch (Exception)
         {
             if (!_closed && durable is { State: DurableJobState.Running } failed)
-                await Task.Run(() => db.UpdateJob(failed.Id, failed.Revision, DurableJobState.Failed, _progress));
+                await Task.Run(() => checkpoint is not null ? checkpoint.Finish(DurableJobState.Failed) : db.UpdateJob(failed.Id, failed.Revision, DurableJobState.Failed, 0));
             if (!_closed) _jobStatus = "Calculation could not be completed.";
         }
         finally
@@ -197,7 +206,7 @@ public sealed partial class MainWindow
             _jobFinalizing = false;
             source.Dispose();
             UpdateJobControls();
-            if (!_closed) await RefreshJobHistoryAsync();
+            if (!_closed) { RefreshLocalControls(); await RefreshJobHistoryAsync(); }
         }
     }
 }

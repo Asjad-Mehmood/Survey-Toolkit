@@ -37,3 +37,7 @@ public sealed record DurableJob(Guid Id, DurableJobKind Kind, DurableJobState St
     long Revision, long CreatedUnixMs, long UpdatedUnixMs);
 
 public sealed record LocalBackupReceipt(string FileName, long Bytes);
+
+/// <summary>Read-only review of a bounded, verified backup. Digest identifies the exact reviewed bytes.</summary>
+public sealed record LocalRecoveryReview(string Digest, long Bytes, ThemePreference Theme, bool CompactNavigation,
+    int JobCount, int UnfinishedJobCount, bool HasImportReceipt);

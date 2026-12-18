@@ -9,7 +9,7 @@ namespace SurveyX.Toolkit.Infrastructure;
 /// <summary>Versioned preview-only SQLite database for settings and non-secret durable job metadata.
 /// Explicit initialization and backup; corruption is reported, never silently replaced.
 /// Call from a worker thread; the Windows host supplies a separate preview-owned directory.</summary>
-public sealed class LocalToolkitDatabase
+public sealed partial class LocalToolkitDatabase
 {
     public const int SchemaVersion = 1;
     private const int ApplicationId = 0x53584B54;

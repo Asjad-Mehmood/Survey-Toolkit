@@ -11,7 +11,15 @@ namespace SurveyX.Toolkit.NativePreview;
 
 public sealed partial class MainWindow
 {
+    private static string BaseDataDirectory => Path.Combine(PreviewPaths.Root, "Data");
+    private readonly LocalBackupRecovery _recovery = new(BaseDataDirectory);
     private LocalToolkitDatabase? _localDatabase;
+    private string? _activeStorage;
+    private bool _restoreScheduled;
+    private LocalRecoveryReview? _recoveryReview;
+    private string? _recoverySource;
+    private TextBlock? _recoveryText;
+    private Button? _pickBackup, _restoreBackup;
     private LocalPreferencesVersion? _localVersion;
     private bool _localBusy = true, _localSyncing;
     private string _localMessage = "Opening isolated storage…";
@@ -48,12 +56,19 @@ public sealed partial class MainWindow
         _applyImport = Action("Apply reviewed import", () => _ = ApplyLegacyImportAsync(), true);
         _rollbackImport = Action("Roll back last import", () => _ = RollbackLegacyImportAsync());
         _backup = Action("Create verified backup", () => _ = CreateLocalBackupAsync());
+        _recoveryText = Secondary("No backup reviewed.");
+        AutomationProperties.SetLiveSetting(_recoveryText, AutomationLiveSetting.Polite);
+        _pickBackup = Action("Review backup…", () => _ = ReviewBackupAsync());
+        _restoreBackup = Action("Restore reviewed backup on restart", () => _ = ScheduleBackupRestoreAsync(), true);
         RefreshLocalControls();
         return Page(Section(Heading("Settings"), Secondary("Local preferences and recovery for this separate native preview.")),
             Card(Section(Text("Appearance", 18, true), _localTheme, _localCompact)),
             Card(Section(Text("Local storage", 18, true), _localStatus,
                 Secondary("Separate SQLite database. Backups contain preferences and job metadata, not account secrets. Keep them private; they are not encrypted."),
                 _backup)),
+            Card(Section(Text("Backup recovery", 18, true),
+                Secondary("Select a Toolkit backup. Recovery rebuilds a separate database from validated preferences and job metadata. The current database, account vault and project files remain untouched. Close and reopen the app to activate."),
+                _pickBackup, _recoveryText, _restoreBackup)),
             Card(Section(Text("Move settings from Flutter", 18, true),
                 Secondary("Select the original shared_preferences.json. Review supported values before applying. Tokens, cached activity, device identifiers and project files are not imported."),
                 _includeFolder, _pickImport, _importReview, _applyImport,
@@ -69,6 +84,8 @@ public sealed partial class MainWindow
         _localStatus = null; _importReview = null; _pickImport = null;
         _applyImport = null; _rollbackImport = null; _backup = null;
         _importDraft = null;
+        _recoveryText = null; _pickBackup = null; _restoreBackup = null;
+        _recoveryReview = null; _recoverySource = null;
     }
 
     private void ClearImportDraft()
@@ -84,7 +101,17 @@ public sealed partial class MainWindow
         _localSyncing = true;
         try
         {
-            bool ready = !_localBusy && _localDatabase is not null && _localVersion is not null;
+            bool idle = !_localBusy && !_restoreScheduled && _sampleCancellation is null;
+            bool ready = idle && _localDatabase is not null && _localVersion is not null;
+            if (_pickBackup is not null) _pickBackup.IsEnabled = idle;
+            if (_restoreBackup is not null) _restoreBackup.IsEnabled = idle && _recoveryReview is not null && _recoverySource is not null;
+            if (_recoveryText is not null)
+                _recoveryText.Text = _restoreScheduled ? "Restart required before any additional local writes." :
+                    _recoveryReview is { } review ?
+                        $"Verified backup · {review.Bytes:N0} bytes\nTheme: {review.Theme}; navigation: {(review.CompactNavigation ? "compact" : "wide")}\n" +
+                        $"Jobs: {review.JobCount}; unfinished: {review.UnfinishedJobCount} (marked interrupted on reopen)\n" +
+                        $"Import rollback receipt: {(review.HasImportReceipt ? "present" : "none")}. Existing data is preserved in its original directory." :
+                    "No backup reviewed.";
             if (_localTheme is not null) { _localTheme.SelectedIndex = (int)_settings.Theme; _localTheme.IsEnabled = ready; }
             if (_localCompact is not null) { _localCompact.IsOn = _settings.CompactNavigation; _localCompact.IsEnabled = ready; }
             if (_localStatus is not null) _localStatus.Text = _localMessage;
@@ -109,7 +136,16 @@ public sealed partial class MainWindow
     {
         try
         {
-            var db = new LocalToolkitDatabase(Path.Combine(PreviewPaths.Root, "Data"));
+            var active = await Task.Run(_recovery.ResolveActiveDirectory);
+            if (_closed) return;
+            if (active is not LocalResult<string>.Success selected)
+            {
+                _localMessage = "Storage selection unavailable (" + FailureCode(active) + "). Recover from a verified backup; existing data preserved.";
+                return;
+            }
+            string activeRoot = selected.Value;
+            bool recovered = !string.Equals(activeRoot, BaseDataDirectory, StringComparison.OrdinalIgnoreCase);
+            var db = new LocalToolkitDatabase(activeRoot);
             var result = await Task.Run(() =>
             {
                 if (db.Initialize() is LocalResult<int>.Failure error)
@@ -117,7 +153,7 @@ public sealed partial class MainWindow
                 var prefs = db.ReadPreferences();
                 // Take only the previous native preview's validated appearance preferences once.
                 // The prior JSON remains untouched. Never read legacy Flutter implicitly.
-                if (prefs is LocalResult<LocalPreferencesVersion>.Success { Value.Revision: 0 } initial &&
+                if (!recovered && prefs is LocalResult<LocalPreferencesVersion>.Success { Value.Revision: 0 } initial &&
                     PreviewUiPreferences.TryLoad(out var old))
                     prefs = db.WritePreferences(initial.Value.Preferences with { Theme = old.Theme, CompactNavigation = old.CompactNavigation }, 0);
                 // App owns the single-instance mutex, and the scheduler has not run yet.
@@ -130,8 +166,9 @@ public sealed partial class MainWindow
             if (result.Preferences is LocalResult<LocalPreferencesVersion>.Success ok)
             {
                 _localDatabase = db;
+                _activeStorage = activeRoot;
                 SetLocalVersion(ok.Value);
-                _localMessage = $"SQLite schema {LocalToolkitDatabase.SchemaVersion} · local storage ready.";
+                _localMessage = $"SQLite schema {LocalToolkitDatabase.SchemaVersion} · {(recovered ? "recovered storage active" : "local storage ready")}.";
                 if (result.Interrupted > 0)
                     _localMessage += $" {result.Interrupted} unfinished job(s) marked interrupted; no automatic rerun.";
             }
@@ -250,19 +287,62 @@ public sealed partial class MainWindow
             var result = await Task.Run(db.CreateBackup);
             if (_closed) return;
             _localMessage = result is LocalResult<LocalBackupReceipt>.Success ok
-                ? $"Verified backup saved in local Data/Backups: {ok.Value.FileName} ({ok.Value.Bytes:N0} bytes)."
+                ? $"Verified backup saved in Data/{Path.GetRelativePath(BaseDataDirectory, Path.Combine(_activeStorage ?? BaseDataDirectory, "Backups"))}: {ok.Value.FileName} ({ok.Value.Bytes:N0} bytes)."
                 : "Backup not created (" + FailureCode(result) + "). Existing backups preserved.";
+        });
+    }
+
+    private async Task ReviewBackupAsync()
+    {
+        if (_localBusy || _restoreScheduled || _sampleCancellation is not null) return;
+        _recoveryReview = null; _recoverySource = null;
+        await WithLocalOperationAsync(async () =>
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add(".sqlite3");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSingleFileAsync();
+            if (_closed || file is null) return;
+            var result = await Task.Run(() => _recovery.ReviewBackup(file.Path));
+            if (_closed) return;
+            if (result is LocalResult<LocalRecoveryReview>.Success ok && _recoveryText is not null)
+            {
+                _recoveryReview = ok.Value;
+                _recoverySource = file.Path;
+                _localMessage = "Backup verified. Review before scheduling recovery; current data unchanged.";
+            }
+            else _localMessage = "Backup not reviewed (" + FailureCode(result) + "). Current data unchanged.";
+        });
+    }
+
+    private async Task ScheduleBackupRestoreAsync()
+    {
+        if (_localBusy || _restoreScheduled || _sampleCancellation is not null ||
+            _recoveryReview is not { } review || _recoverySource is not { } path) return;
+        _recoveryReview = null; _recoverySource = null;
+        await WithLocalOperationAsync(async () =>
+        {
+            // No jobs or local writes can start during this operation. If activation is
+            // ambiguous after I/O failure, also freeze writes until the next launch.
+            var result = await Task.Run(() => _recovery.ScheduleRestore(path, review));
+            if (_closed) return;
+            _restoreScheduled = true;
+            _importDraft = null;
+            _localMessage = result is LocalResult<LocalRecoveryReview>.Success
+                ? "Verified recovery scheduled. Close and reopen Toolkit. Previous database and backup preserved."
+                : "Recovery not confirmed (" + FailureCode(result) + "). Restart before retrying. Existing database and source backup preserved.";
         });
     }
 
     private async Task WithLocalOperationAsync(Func<Task> work)
     {
-        if (_localBusy || _closed) return;
+        if (_localBusy || _closed || _restoreScheduled || _sampleCancellation is not null) return;
         _localBusy = true;
         RefreshLocalControls();
+        UpdateJobControls();
         try { await work(); }
         catch (Exception) { _localMessage = "Local operation could not be completed. Review before retrying."; }
-        finally { _localBusy = false; RefreshLocalControls(); }
+        finally { _localBusy = false; RefreshLocalControls(); UpdateJobControls(); }
     }
 
     private void DisableLocalWrites(string message)
