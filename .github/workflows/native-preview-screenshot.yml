@@ -1,0 +1,108 @@
+name: Native preview screenshot
+on:
+  push:
+    branches: [winui-preview-screenshot]
+    paths: ['.github/workflows/native-preview-screenshot.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download exact Phase 10 compiled native preview
+        uses: actions/download-artifact@v4
+        with:
+          name: native-preview-win-x64
+          path: capture-input
+          run-id: '50258811525'
+          github-token: ${{ github.token }}
+      - name: Capture the actual WinUI window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Get-ChildItem capture-input -Recurse -File -Filter '*self-contained.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'Compiled preview zip absent' }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath ./preview
+          $exe = Get-ChildItem ./preview -Recurse -Filter SurveyX.Toolkit.NativePreview.exe -File | Select-Object -First 1
+          if (-not $exe) { throw 'Compiled preview executable absent' }
+          New-Item -ItemType Directory -Path ./screenshots -Force | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class CaptureWin {
+            [StructLayout(LayoutKind.Sequential)]
+            public struct RECT { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int nCmdShow);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, uint attr, out RECT rect, int size);
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+            [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+          }
+          '@
+          [void][CaptureWin]::SetThreadDpiAwarenessContext([IntPtr](-4))
+          $env:SURVEYX_PREVIEW_LAUNCH_PROBE = '1'
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(35)
+            do {
+              Start-Sleep -Milliseconds 300
+              $p.Refresh()
+              if ($p.HasExited) { throw "Preview exited with $($p.ExitCode)." }
+            } while ($p.MainWindowHandle -eq 0 -and [DateTime]::UtcNow -lt $deadline)
+            $hwnd = $p.MainWindowHandle
+            if ($hwnd -eq 0) { throw 'No preview window found.' }
+            [void][CaptureWin]::ShowWindow($hwnd,3)
+            [void][CaptureWin]::SetWindowPos($hwnd,[IntPtr](-1),0,0,0,0,0x43)
+            [void][CaptureWin]::SetForegroundWindow($hwnd)
+            Start-Sleep -Seconds 4
+            $rect = [CaptureWin+RECT]::new()
+            if ([CaptureWin]::DwmGetWindowAttribute($hwnd,9,[ref]$rect,16) -ne 0) {
+              if (-not [CaptureWin]::GetWindowRect($hwnd,[ref]$rect)) { throw 'Window bounds unavailable' }
+            }
+            $screenW = [CaptureWin]::GetSystemMetrics(0); $screenH = [CaptureWin]::GetSystemMetrics(1)
+            $x = [Math]::Max(0,$rect.Left); $y = [Math]::Max(0,$rect.Top)
+            $w = [Math]::Min($screenW,$rect.Right)-$x; $h = [Math]::Min($screenH,$rect.Bottom)-$y
+            Write-Host "Window $($p.MainWindowTitle); desktop ${screenW}x${screenH}; screenshot ${w}x${h}"
+            if ($w -lt 300 -or $h -lt 200) { throw 'Window crop is invalid.' }
+            $bitmap = [System.Drawing.Bitmap]::new($w,$h)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen($x,$y,0,0,[System.Drawing.Size]::new($w,$h))
+              $bitmap.Save((Join-Path (Get-Location) 'screenshots/SurveyX-Toolkit-Home.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+            } catch { Write-Warning "Desktop screen capture unavailable: $($_.Exception.GetType().Name)" }
+            finally { $graphics.Dispose(); $bitmap.Dispose() }
+            # Fallback uses the actual window handle; no synthetic art or UI mockup.
+            $windowRect = [CaptureWin+RECT]::new()
+            [void][CaptureWin]::GetWindowRect($hwnd,[ref]$windowRect)
+            $ww = $windowRect.Right-$windowRect.Left; $wh=$windowRect.Bottom-$windowRect.Top
+            if ($ww -gt 300 -and $wh -gt 200 -and $ww -lt 5000 -and $wh -lt 5000) {
+              $bitmap = [System.Drawing.Bitmap]::new($ww,$wh)
+              $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+              $dc = $graphics.GetHdc()
+              try { $ok = [CaptureWin]::PrintWindow($hwnd,$dc,2) }
+              finally { $graphics.ReleaseHdc($dc); $graphics.Dispose() }
+              if ($ok) { $bitmap.Save((Join-Path (Get-Location) 'screenshots/SurveyX-Toolkit-Window.png'),[System.Drawing.Imaging.ImageFormat]::Png) }
+              $bitmap.Dispose()
+            }
+            if (-not (Get-ChildItem screenshots -Filter *.png)) { throw 'No screenshot captured.' }
+          } finally {
+            if ($p -and -not $p.HasExited) {
+              [void]$p.CloseMainWindow()
+              if (-not $p.WaitForExit(5000)) { $p.Kill(); $p.WaitForExit() }
+            }
+            Remove-Item Env:SURVEYX_PREVIEW_LAUNCH_PROBE -ErrorAction SilentlyContinue
+          }
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surveyx-toolkit-phase10-screenshot
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7
