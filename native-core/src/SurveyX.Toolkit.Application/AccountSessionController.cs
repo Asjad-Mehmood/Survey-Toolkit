@@ -266,6 +266,74 @@ public sealed class AccountSessionController(IWebsiteAccounts accounts, TimeProv
                 : await CheckPermissionAsync(epoch, bearer, ct).ConfigureAwait(false);
         }, token);
 
+    /// <summary>Password-reset request is always initiated explicitly. It does not change
+    /// local session state, store an email address, or automatically send another request.</summary>
+    public Task<SessionOutcome> ForgotPasswordAsync(string email, CancellationToken token = default) =>
+        RunAsync(async (epoch, ct) =>
+        {
+            var result = await accounts.ForgotPasswordAsync(email, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                if (_epoch != epoch) return new(SessionAction.Superseded);
+                return result is ProtocolResult<Acknowledgement>.Success
+                    ? new(SessionAction.Completed) : new(SessionAction.Failed, FailureOf(result));
+            }
+        }, token);
+
+    /// <summary>Requests one scoped handoff. The session bearer never enters a URL or UI state,
+    /// and the controller never opens the response URL. A stale result is discarded.</summary>
+    public Task<ProtocolResult<WebHandoffLink>> RequestHandoffAsync(string route, CancellationToken token = default) =>
+        RequestAccountCapabilityAsync((bearer, ct) => accounts.HandoffAsync(route, bearer, ct), token);
+
+    /// <summary>Requests a scoped standalone-application sign-in code, not the long-lived bearer.
+    /// The caller must explicitly initiate it; approved toolkit IDs are checked by the protocol.</summary>
+    public Task<ProtocolResult<AppSignInCode>> RequestAppCodeAsync(string toolId, CancellationToken token = default) =>
+        RequestAccountCapabilityAsync((bearer, ct) => accounts.AppCodeAsync(toolId, bearer, ct), token);
+
+    private async Task<ProtocolResult<T>> RequestAccountCapabilityAsync<T>(
+        Func<string, CancellationToken, Task<ProtocolResult<T>>> work, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        long epoch;
+        string bearer;
+        lock (_gate)
+        {
+            if (_busy || _signingOut) return new ProtocolResult<T>.Failure(ProtocolFailure.InvalidRequest);
+            if (_token is null || !HasFreshPermission())
+                return new ProtocolResult<T>.Failure(ProtocolFailure.Forbidden);
+            _busy = true;
+            epoch = _epoch;
+            bearer = _token;
+        }
+        try
+        {
+            var result = await work(bearer, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                if (_epoch != epoch || !HasFreshPermission())
+                    return new ProtocolResult<T>.Failure(ProtocolFailure.Forbidden);
+                // A revoked token or permission cannot authorize future app codes/handoffs.
+                if (result is ProtocolResult<T>.Failure fail &&
+                    fail.Code is (ProtocolFailure.Unauthorized or ProtocolFailure.Forbidden))
+                {
+                    Clear(SessionState.SignedOut);
+                    _failure = fail.Code;
+                }
+                else if (result is ProtocolResult<T>.Failure outage && IsUnavailable(outage.Code))
+                {
+                    _permissionAt = null;
+                    _tester = false;
+                    _state = SessionState.Offline;
+                    _failure = outage.Code;
+                }
+                return result;
+            }
+        }
+        finally { lock (_gate) _busy = false; }
+    }
+
     /// <summary>Local sign-out happens before networking. A failed server revocation is
     /// explicitly reported; no stale login response can restore the local session.</summary>
     public async Task<SessionOutcome> LogoutAsync(CancellationToken token = default)

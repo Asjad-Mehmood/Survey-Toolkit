@@ -300,4 +300,93 @@ public sealed class AccountSessionControllerTests
         Assert.Equal(SessionState.SignedOut, controller.View.State);
         Assert.Equal(ProtocolFailure.InvalidRequest, (await controller.PollDeviceAsync(CT)).Failure);
     }
+
+    [Fact]
+    public async Task AppCodeAndHandoffRequireFreshTesterProof()
+    {
+        var clock = new Clock();
+        int capabilityCalls = 0;
+        var controller = Create((op, bearer) =>
+        {
+            if (op == WebsiteOperation.Login) return Reply(200, Session);
+            Assert.Equal("fixture-token", bearer);
+            if (op == WebsiteOperation.ToolkitMe) return Reply(200, """{"tester":true}""");
+            capabilityCalls++;
+            return op switch
+            {
+                WebsiteOperation.AppCode => Reply(200, """{"code":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}"""),
+                WebsiteOperation.Handoff => Reply(200, """{"url":"https://www.surveyxdigital.com/api/toolkit/handoff?code=fixture"}"""),
+                _ => throw new InvalidOperationException()
+            };
+        }, clock);
+        Assert.Equal(ProtocolFailure.Forbidden, Assert.IsType<ProtocolResult<AppSignInCode>.Failure>(
+            await controller.RequestAppCodeAsync("excel-to-kml", CT)).Code);
+        Assert.Equal(0, capabilityCalls);
+        await controller.LoginAsync("test@example.invalid", "synthetic", CT);
+        Assert.IsType<ProtocolResult<AppSignInCode>.Success>(await controller.RequestAppCodeAsync("excel-to-kml", CT));
+        Assert.IsType<ProtocolResult<WebHandoffLink>.Success>(await controller.RequestHandoffAsync("/app", CT));
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(ProtocolFailure.Forbidden, Assert.IsType<ProtocolResult<WebHandoffLink>.Failure>(
+            await controller.RequestHandoffAsync("/app", CT)).Code);
+        Assert.Equal(2, capabilityCalls);
+    }
+
+    [Fact]
+    public async Task AccountCapabilityRevocationClearsSession()
+    {
+        var controller = Create((op, _) => op switch
+        {
+            WebsiteOperation.Login => Reply(200, Session),
+            WebsiteOperation.ToolkitMe => Reply(200, """{"tester":true}"""),
+            WebsiteOperation.AppCode => Reply(401),
+            _ => throw new InvalidOperationException()
+        });
+        await controller.LoginAsync("test@example.invalid", "synthetic", CT);
+        Assert.Equal(ProtocolFailure.Unauthorized, Assert.IsType<ProtocolResult<AppSignInCode>.Failure>(
+            await controller.RequestAppCodeAsync("excel-to-kml", CT)).Code);
+        Assert.False(controller.View.TesterAuthorized);
+        Assert.Equal(SessionState.SignedOut, controller.View.State);
+    }
+
+    [Fact]
+    public async Task LateCapabilityAfterLogoutIsNeverReturnedToUi()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new AccountSessionController(new WebsiteAccountGateway(new Transport(async (op, _, ct) =>
+        {
+            if (op == WebsiteOperation.Login) return Reply(200, Session);
+            if (op == WebsiteOperation.ToolkitMe) return Reply(200, """{"tester":true}""");
+            if (op == WebsiteOperation.Logout) return Reply(204, "");
+            Assert.Equal(WebsiteOperation.AppCode, op);
+            started.SetResult();
+            await release.Task.WaitAsync(ct);
+            return Reply(200, """{"code":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}""");
+        })), TimeProvider.System);
+        await controller.LoginAsync("test@example.invalid", "synthetic", CT);
+        var pending = controller.RequestAppCodeAsync("excel-to-kml", CT);
+        try
+        {
+            await started.Task.WaitAsync(CT);
+            Assert.Equal(SessionAction.Completed, (await controller.LogoutAsync(CT)).Action);
+        }
+        finally { release.TrySetResult(); }
+        Assert.Equal(ProtocolFailure.Forbidden, Assert.IsType<ProtocolResult<AppSignInCode>.Failure>(await pending).Code);
+        Assert.False(controller.View.TesterAuthorized);
+    }
+
+    [Fact]
+    public async Task PasswordResetDoesNotSigninOrPersistEmail()
+    {
+        var controller = Create((op, bearer) =>
+        {
+            Assert.Equal(WebsiteOperation.ForgotPassword, op);
+            Assert.Null(bearer);
+            return Reply(204, "");
+        });
+        Assert.Equal(SessionAction.Completed, (await controller.ForgotPasswordAsync("test@example.invalid", CT)).Action);
+        Assert.Equal(SessionState.SignedOut, controller.View.State);
+        Assert.Null(controller.View.Identity);
+        Assert.False(controller.View.TesterAuthorized);
+    }
 }
