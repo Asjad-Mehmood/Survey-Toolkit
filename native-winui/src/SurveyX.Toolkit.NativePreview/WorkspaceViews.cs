@@ -92,14 +92,14 @@ public sealed partial class MainWindow
             Section(Heading("Home"), Secondary("Surveying and civil-engineering workspace")),
             hero,
             Section(Text("Surveying tools", 20, true), _catalogStatus,
-                Action("Refresh catalog", () => _ = RefreshCatalogAsync()), ToolCards()),
+                Action("Refresh catalog", () => _ = RefreshCatalogAsync()), InventoryScanButton(), ToolCards()),
             Card(Section(Text("Calculation engine", 18, true),
                 Secondary("Run a synthetic 100,000-segment calculation using the C# engine and background job scheduler."),
                 Action("Run calculation demo", () => { OpenRoute(WorkspaceRoutes.Jobs); if (_navigation.Active == WorkspaceRoutes.Jobs) _ = RunSampleAsync(); }, true))));
     }
 
     private UIElement ToolsPage() => Page(
-        Section(Heading("Tools"), Secondary("Six existing SurveyX tools. Sign-in is available in Account. Installs and embedded web apps are not enabled in this preview.")),
+        Section(Heading("Tools"), Secondary("Scan known local installations without running programs. Installs and embedded web apps are not enabled in this preview."), InventoryScanButton()),
         ToolCards());
 
     private UIElement ToolCards()
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
             }, HorizontalAlignment = HorizontalAlignment.Left };
             var content = Section(icon, Text(module.DisplayName, 17, true),
                 Secondary(CapabilityText(module.Capability)),
-                Secondary("Availability unknown"),
+                InventoryLabel(module.Id),
                 Action("Open workspace", () => OpenRoute(module.EntryRoute)));
             return Card(content);
         }).ToArray();
@@ -157,6 +157,7 @@ public sealed partial class MainWindow
             Card(Section(Text("Workspace not connected", 18, true),
                 Text("This tab is the native workspace entry. Existing production apps are unchanged. Live tool integration is planned for later migration phases."),
                 Secondary("Required: " + string.Join(", ", module.Prerequisites.Select(p => p.ToString()))),
+                InventoryLabel(module.Id), InventoryScanButton(),
                 Action("View tool catalog", () => OpenRoute(WorkspaceRoutes.Tools)),
                 Action("Compatibility checks", () => OpenRoute(WorkspaceRoutes.Diagnostics)))),
             Card(Section(Text("Documentation", 18, true),

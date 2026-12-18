@@ -1,6 +1,6 @@
 # Phase 06 — Local data, migration and recovery
 
-**Status:** Storage engine and read-only migration parser implemented; 135 foundation tests passed with zero warnings and errors from committed locks. Both Windows build modes, synthetic SQLite write/backup/reopen/interruption probes and offline Settings/Jobs construction passed. Offline backup recovery and throttled progress checkpoints implemented; expanded automated tests pending. Interactive acceptance remains pending. No actual user preferences, project folders or external tool configuration accessed or modified.
+**Status:** Automated storage, migration, recovery and checkpoint gates passed: 143 foundation tests, zero warnings/errors, both Windows builds, offline Settings/Jobs construction and synthetic recovery into two separate generations with original preservation. Interactive acceptance remains pending. No actual user preferences, project folders or external tool configuration accessed or modified.
 
 ## Verified legacy data format
 
@@ -40,6 +40,12 @@ The expected installed location is the baseline's roaming AppData company/produc
 - The selected standalone backup is opened read-only, copied to a disposable private staging folder and bounded to 64 MiB. Identity, version, exact known schema, integrity, row types and limits, preferences, import receipt and job-state invariants are validated. A clean SQLite database is rebuilt using known values and parameterized writes, not copied raw schema, triggers, free pages or unknown JSON keys. Review leaves the source and active data untouched. Confirmation revalidates the exact reviewed SHA-256 bytes.
 - Restore publishes only a local generation selection. The previous database, its sidecars and the source backup remain in place. A prior selection marker is preserved when changing generation. Activation occurs at next launch: no local jobs/writes start during confirmation or while restart is required; unfinished restored jobs are marked interrupted. Invalid selection fails closed rather than creating a new database. Up to ten recovered generations are retained with no automatic deletion; backup storage is private but not encrypted.
 - Automated tests cover repeated generation activation, corrupt original preservation, changed backup rejection, extra schema and invalid state rejection, progress throttling and failed/interrupted checkpoints. Windows launch fixture additionally exercises real SQLite recovery and replacing the selection through the same provider and filesystem.
+
+## Latest verified CI
+
+- [Foundation: 143 passed, zero errors or warnings](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50253544085).
+- [Windows: both builds and launch/recovery probe passed](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50253544074). Evidence ZIP SHA-256: `8b9289b7f0601048bbe54a27457214a089cdf1be0c3ff9ca2261c5dca9d9ba74`; `CI.SessionVault:passed`, `CI.LocalStorage:passed`, `CI.AccountPane:constructed-offline`, `CI.LocalSettingsPane:constructed-offline`, `CI.LocalJobsPane:constructed-offline`, `App.MainWindow:activated`, window observed. The expanded storage probe builds two generations and uses Windows file replacement while preserving the original DB.
+- [Internal self-contained preview](https://github.com/Asjad-Mehmood/Survey-Toolkit/actions/runs/50253544074/artifacts/17206882836), seven-day artifact retention. Not a stable release.
 
 ## Remaining acceptance
 

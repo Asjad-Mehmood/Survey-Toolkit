@@ -63,6 +63,12 @@ public sealed partial class MainWindow : Window
             _navigation.Close(WorkspaceRoutes.Jobs);
             SyncTabs();
             PreviewBootDiagnostics.Mark("CI.LocalJobsPane:constructed-offline");
+            if (!_navigation.Open(WorkspaceRoutes.Tools)) throw new InvalidOperationException("Tools route unavailable.");
+            SyncTabs();
+            if (_inventoryScanning || _inventory.Count != 0) throw new InvalidOperationException("Inventory must be explicit.");
+            _navigation.Close(WorkspaceRoutes.Tools);
+            SyncTabs();
+            PreviewBootDiagnostics.Mark("CI.ToolInventoryPane:constructed-offline");
         }
         _ = RefreshCatalogAsync();
         if (!PreviewBootDiagnostics.Enabled) _ = InitializeLocalDataAsync();
