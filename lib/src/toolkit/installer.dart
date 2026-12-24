@@ -85,10 +85,9 @@ bool blockedByWindows(Object e) {
 
 /// What the card says when Windows blocked an installer
 String windowsBlockedText(String name) =>
-    'Windows blocked the $name installer. Smart App Control (or your organisation\'s app policy) '
-    'stops programs that aren\'t code-signed yet, and $name isn\'t. On your own PC: Windows Security → '
-    'App & browser control → Smart App Control settings → Off. On a work PC, ask your IT to allow it. '
-    'The Toolkit won\'t try this version again by itself.';
+    'Windows blocked the $name installer. Smart App Control or your organisation\'s app policy may be responsible. '
+    'Keep Windows protection on. Contact SurveyX Support, or your IT team on a managed PC. '
+    'Use the web app where available. The Toolkit won\'t try this version again by itself.';
 
 class _Refused implements Exception {
   _Refused(this.message);
