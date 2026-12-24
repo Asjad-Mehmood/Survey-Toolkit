@@ -530,6 +530,12 @@ void main() {
       expect(r.byWindows, isTrue);
       expect(r.message, startsWith('Windows blocked the Slope Calculator installer.'));
       expect(r.message, contains('Smart App Control'));
+      expect(r.message, contains('Keep Windows protection on.'));
+      expect(r.message, contains('Contact SurveyX Support'));
+      expect(r.message, contains('IT team on a managed PC'));
+      expect(r.message, contains('web app where available'));
+      expect(r.message, isNot(contains('settings → Off')));
+      expect(r.message, isNot(contains('code-signed')));
       expect(r.message, isNot(contains('ProcessException')));
     });
 

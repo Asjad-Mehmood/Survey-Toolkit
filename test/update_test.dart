@@ -244,6 +244,9 @@ void main() {
       expect(again.windowsBlocked, {'slope': '1.0.3'});
       final skipped = await again.install(slope, automatic: true);
       expect(skipped.byWindows, isTrue);
+      expect(skipped.message, contains('Keep Windows protection on.'));
+      expect(skipped.message, contains('Contact SurveyX Support'));
+      expect(skipped.message, isNot(contains('settings → Off')));
       expect(installer.calls, ['install slope']);
 
       // the user presses Update: it is tried, and once it works it is forgotten
