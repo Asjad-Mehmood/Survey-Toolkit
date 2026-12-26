@@ -13,6 +13,7 @@ import '../toolkit/feed.dart';
 import '../toolkit/installer.dart';
 import '../toolkit/status.dart';
 import '../toolkit/toolkit_model.dart';
+import '../toolkit/trial.dart';
 import '../ui/settings.dart';
 import '../ui/theme.dart';
 import '../ui/tour.dart';
@@ -20,6 +21,7 @@ import '../ui/widgets.dart';
 import '../update/auto_update.dart';
 import '../update/update_prefs.dart';
 import 'home_hero.dart';
+import 'trial_ui.dart';
 
 /// Which tools Home lists
 enum _Show { all, installed, updates }
@@ -885,11 +887,7 @@ class ToolRow extends StatelessWidget {
       if (yes == true) await model.uninstall(tool);
     }
 
-    Future<void> open() async {
-      if (!await model.open(tool) && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${tool.name} could not be opened.')));
-      }
-    }
+    Future<void> open() => openTool(context, model, tool);
 
     Future<void> chooseFolder() async {
       final folder = await getDirectoryPath(confirmButtonText: 'Use this folder');
@@ -898,7 +896,7 @@ class ToolRow extends StatelessWidget {
 
     // the buttons: Update is the one filled button on the page's rows; the others are quiet
     final buttons = <Widget>[
-      if (installed?.program != null) OutlinedButton(onPressed: job ? null : open, child: const Text('Open')),
+      if (installed?.program != null) OutlinedButton(onPressed: job ? null : open, child: Text(openLabel(model, tool))),
       if (state == ToolState.updateAvailable)
         canAct
             ? FilledButton(onPressed: canInstall ? () => model.install(tool) : null, child: const Text('Update'))
@@ -950,6 +948,15 @@ class ToolRow extends StatelessWidget {
           style: TextStyle(color: c.muted, fontSize: 12),
         ),
       if (waitText(model, tool, state) case final wait?) Text(wait, style: TextStyle(color: c.muted, fontSize: 12)),
+      if (trialLine(tool.trialMinutes, model.trialOf(tool), signedIn: model.account.signedIn) case final line?)
+        Text(
+          model.counting(tool) ? '$line · counting while it\'s open' : line,
+          style: TextStyle(
+            color: model.trialBlocks(tool) ? c.fall : c.accent,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       // the website's notes on a tool are for the owner; a user sees them only when the download
       // can't be checked
       if (tool.download == null && !model.noFeed)

@@ -20,6 +20,7 @@ import 'detect.dart';
 import 'feed.dart';
 import 'installer.dart';
 import 'status.dart';
+import 'trial.dart';
 
 /// Starts a program on its own, in [folder], with [args]
 typedef ProgramStarter = Future<void> Function(String program, List<String> args, String folder);
@@ -35,11 +36,17 @@ class ToolkitModel extends ChangeNotifier {
     required this.detector,
     this.installer,
     ProgramStarter? start,
-  }) : _start = start ?? _startDetached {
+    IsRunning? isRunning,
+    this.trialTick = const Duration(minutes: 1),
+  }) : _start = start ?? _startDetached,
+       _isRunning = isRunning ?? windowsIsRunning {
     final kept = Feed.from(store.readJson(_feedKey));
     if (kept != null) {
       _feed = kept;
       fromKept = true;
+    }
+    for (final e in (store.readJson(_trialsKey)?['apps'] as List?) ?? const []) {
+      if (TrialState.from(e) case final t?) _trials[t.app] = t;
     }
     final at = store.read(_checkedKey);
     checkedAt = at == null ? null : DateTime.tryParse(at);
@@ -58,6 +65,7 @@ class ToolkitModel extends ChangeNotifier {
   static const _checkedKey = 'checked';
   static const _deviceKey = 'device';
   static const _windowsBlockedKey = 'windows-blocked';
+  static const _trialsKey = 'trials';
 
   /// Where the folder of a Project Folder Manager the user unzipped themselves is kept
   static const folderKey = 'folder-manager-folder';
@@ -130,6 +138,7 @@ class ToolkitModel extends ChangeNotifier {
             : e.message;
         if (_feed != null) fromKept = true;
       }
+      await loadTrials();
       await detect();
       unawaited(report());
     } finally {
@@ -203,9 +212,123 @@ class ToolkitModel extends ChangeNotifier {
   bool updatesOnOpen(FeedTool t) =>
       installer != null && !jobRunning && !_blockedNow(t) && updatesWhenOpened(t, stateOfTool(t), updates.modeOf(t.id));
 
+  // ------------------------------------------------------------------ trials
+
+  final IsRunning _isRunning;
+
+  /// How often use of an open trial app is counted (a minute; shorter in tests)
+  final Duration trialTick;
+
+  final Map<String, TrialState> _trials = {};
+  final Map<String, Timer> _watching = {};
+
+  /// This account's trial of [t]; null for an app without a trial or before the website answered
+  TrialState? trialOf(FeedTool t) => t.trialMinutes == null ? null : _trials[t.id];
+
+  /// The Toolkit doesn't open [t]: its trial is used up or SurveyX closed it (or nobody is signed in)
+  bool trialBlocks(FeedTool t) => t.trialMinutes != null && (!account.signedIn || (trialOf(t)?.blocks ?? false));
+
+  /// Is the use of [t] being counted now?
+  bool counting(FeedTool t) => _watching.containsKey(t.id);
+
+  /// Reads this account's trials from the website; offline, the last known ones stay
+  Future<void> loadTrials() async {
+    if (!account.signedIn || !tools.any((t) => t.trialMinutes != null)) return;
+    try {
+      final j = await api.call('GET', '/api/toolkit/access');
+      _trials.clear();
+      for (final e in (j['apps'] as List?) ?? const []) {
+        if (TrialState.from(e) case final t?) _trials[t.app] = t;
+      }
+      _keepTrials();
+    } on ApiError {
+      // offline or refused: the last known ones
+    }
+    notifyListeners();
+  }
+
+  void _keepTrials() => store.writeJson(_trialsKey, {
+    'apps': [for (final t in _trials.values) t.toJson()],
+  });
+
+  void _setTrial(Map<String, Object?> j) {
+    final t = TrialState.from(j);
+    if (t == null) return;
+    _trials[t.app] = t;
+    _keepTrials();
+    notifyListeners();
+  }
+
+  /// Counts [t]'s use about once a [trialTick] while its program is open
+  void _watch(FeedTool t) {
+    final exe = _installed[t.id]?.program;
+    if (_disposed || exe == null || _watching.containsKey(t.id)) return;
+    final name = exe.split(RegExp(r'[\\/]')).last;
+    _watching[t.id] = Timer.periodic(trialTick, (_) => unawaited(_tick(t, name)));
+    notifyListeners();
+  }
+
+  void _stopWatching(String id) {
+    _watching.remove(id)?.cancel();
+    notifyListeners();
+  }
+
+  bool _ticking = false;
+
+  Future<void> _tick(FeedTool t, String exeName) async {
+    if (_ticking) return;
+    _ticking = true;
+    try {
+      if (!await _isRunning(exeName)) return _stopWatching(t.id);
+      // the website counts at most two minutes a report
+      final seconds = trialTick.inSeconds.clamp(1, 120);
+      final j = await api.call('POST', '/api/toolkit/access', {'action': 'use', 'app': t.id, 'seconds': seconds});
+      _setTrial(j);
+      // used up: the copy that is open stays open; the Toolkit won't open it again
+      if (trialOf(t)?.stage != TrialStage.trial) _stopWatching(t.id);
+    } on ApiError catch (e) {
+      // offline: that minute isn't counted. No trial any more, or signed out: stop counting.
+      if (e.status != null) _stopWatching(t.id);
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  /// Asks SurveyX for access to [t]; null when sent, else why not
+  Future<String?> askForAccess(FeedTool t, String message) async {
+    try {
+      _setTrial(
+        await api.call('POST', '/api/toolkit/access', {'action': 'request', 'app': t.id, 'message': message.trim()}),
+      );
+      return null;
+    } on ApiError catch (e) {
+      if (e.status == 409) await loadTrials();
+      return e.message;
+    }
+  }
+
+  bool _disposed = false;
+
+  /// A check or a count that ends after the model is gone says nothing
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final w in _watching.values) {
+      w.cancel();
+    }
+    _watching.clear();
+    super.dispose();
+  }
+
   /// Opens an installed program; one that [updatesOnOpen] is updated first, and its installer
-  /// opens the new version
+  /// opens the new version. An app whose trial is used up isn't opened ([trialBlocks]).
   Future<bool> open(FeedTool t) async {
+    if (trialBlocks(t)) return false;
     if (updatesOnOpen(t)) {
       final r = await install(t, automatic: true);
       if (r.ok) return true;
@@ -227,6 +350,7 @@ class ToolkitModel extends ChangeNotifier {
         ],
       ),
     );
+    if (t.trialMinutes != null) _watch(t);
     return true;
   }
 

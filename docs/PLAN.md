@@ -312,6 +312,29 @@ web window, no sign-in hand-over, the same settings file as the separate program
 (`%APPDATA%\Excel to KML\Project Folder Manager`). Inside the Toolkit it has no "Look for an
 update": a new version comes with a new ref in `pubspec.yaml` and a Toolkit release.
 
+## Apps switched on or off, and trials (the website's docs/TOOLKIT-APPS.md)
+
+**Which apps:** the Toolkit shows the feed's tools only, so an app the owner switches off in
+Admin → Survey Toolkit → Apps disappears from the Toolkit at its next check; a new app appears
+once it has a public release. Nothing changed in the program for this.
+
+**Trials (phase 3 of TOOLKIT-APPS.md):** an app the owner gives a trial carries
+`trial: { minutes }` in the feed (Toolkits before this ignore it).
+
+- After each check the Toolkit reads the account's trials from `/api/toolkit/access` and keeps
+  them, so they are known offline too (lib/src/toolkit/trial.dart).
+- The card says the time left ("Trial: 45 min left of 1 h"), "Trial used up" or "Access
+  requested". Signed out, a trial app isn't opened.
+- Opened from the Toolkit, its use is counted: about once a minute, while its program is running
+  (`tasklist`), the Toolkit reports a minute; the website caps and de-duplicates the reports.
+  Offline minutes aren't counted.
+- When the trial is used up the copy that is open stays open; the Toolkit won't open it again.
+  Its Open button becomes **Ask for access**: a short message to SurveyX, answered in Admin →
+  Survey Toolkit → Trials and by email. A locked app says so; after a "no" the user can ask again
+  from the date the website gives.
+- Not enforced outside the Toolkit: the same program opened from the Start menu isn't counted
+  (item 5 below).
+
 ## A professional look (D0 to D4)
 
 The first look was sized like a phone app: 46 px buttons, 14.5 px semi-bold text, a big banner,
@@ -347,6 +370,10 @@ These are not part of the test. Each one is listed here and asked for before it 
 3. **A `latest.json` for RoadPro and Project Folder Manager**, published with each new zip.
 4. **Code signing**, before a public launch, so SmartScreen and antivirus programs trust the
    Toolkit.
+5. **Trials checked by the apps themselves.** A trial app opened from the Start menu isn't
+   counted. An app with its own SurveyX sign-in (Terrain & Sections) could ask
+   `/api/toolkit/access` at start and every minute, with the same rules. Asked of the owner; not
+   made.
 
 ## Risks
 

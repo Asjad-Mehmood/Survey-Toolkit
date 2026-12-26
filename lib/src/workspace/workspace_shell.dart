@@ -18,6 +18,7 @@ import '../roadpro/roadpro_panel.dart';
 import '../roadpro/roadpro_pc.dart';
 import '../screens/settings_screen.dart';
 import '../screens/tools_screen.dart';
+import '../screens/trial_ui.dart';
 import '../support/app_info.dart';
 import '../support/community.dart';
 import '../support/help.dart';
@@ -681,19 +682,7 @@ class _AppPanel extends StatelessWidget {
           ),
           if (tool != null && installed?.program != null) ...[
             const SizedBox(width: 6),
-            _WindowsAppButton(
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                if (model!.updatesOnOpen(tool)) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('Updating ${tool.name} to ${tool.version} before it opens…')),
-                  );
-                }
-                if (!await model.open(tool)) {
-                  messenger.showSnackBar(SnackBar(content: Text('${tool.name} could not be opened.')));
-                }
-              },
-            ),
+            _WindowsAppButton(onPressed: () => openTool(context, model!, tool)),
           ],
           const SizedBox(width: 4),
         ],

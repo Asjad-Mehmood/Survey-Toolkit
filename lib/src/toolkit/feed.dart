@@ -115,6 +115,7 @@ class FeedTool {
     this.notes,
     this.download,
     this.problems = const [],
+    this.trialMinutes,
   });
 
   final String id;
@@ -130,6 +131,16 @@ class FeedTool {
   final FeedDownload? download;
   final InstallInfo install;
   final List<String> problems;
+
+  /// The minutes each account may use it before asking for access (Admin → Survey Toolkit → Apps);
+  /// null: free to use. Toolkits before 0.9 don't read it.
+  final int? trialMinutes;
+
+  static int? _trial(Object? v) {
+    if (v is! Map) return null;
+    final m = v['minutes'];
+    return m is int && m >= 1 && m <= 43200 ? m : null;
+  }
 
   static FeedTool? from(Object? j) {
     if (j is! Map<String, Object?>) return null;
@@ -151,6 +162,7 @@ class FeedTool {
       download: FeedDownload.from(j['download']),
       install: install,
       problems: [if (j['problems'] is List) ...(j['problems']! as List).whereType<String>()],
+      trialMinutes: _trial(j['trial']),
     );
   }
 }

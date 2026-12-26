@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -34,6 +35,11 @@ class FakeSite {
   bool handoffWorks = true;
   String feed = File('test/fixtures/feed.json').readAsStringSync();
   bool roadproInfo = true;
+
+  /// /api/toolkit/access: each trial app's state for the account (the website's AccessView)
+  final trials = <String, Map<String, Object?>>{};
+  final uses = <Map<String, Object?>>[];
+  final requests = <Map<String, Object?>>[];
 
   late final client = MockClient((req) async {
     if (!online) throw http.ClientException('offline');
@@ -93,6 +99,28 @@ class FakeSite {
         if (!authed) return json({'error': 'Sign in'}, 401);
         reports.add(jsonDecode(req.body) as Map<String, Object?>);
         return json({'success': true});
+      case '/api/toolkit/access':
+        if (!authed) return json({'error': 'Sign in'}, 401);
+        if (req.method == 'GET') return json({'apps': trials.values.toList()});
+        final b = jsonDecode(req.body) as Map<String, Object?>;
+        final t = trials[b['app']];
+        if (t == null) return json({'error': 'That app has no trial: it\'s free to use.'}, 404);
+        if (b['action'] == 'use') {
+          uses.add(b);
+          final used = (t['usedMinutes']! as int) + ((b['seconds']! as int) / 60).ceil();
+          final left = math.max(0, (t['minutes']! as int) - used);
+          t
+            ..['usedMinutes'] = used
+            ..['minutesLeft'] = left;
+          if (left == 0 && t['state'] == 'trial') t['state'] = 'ended';
+          return json(t);
+        }
+        if (t['request'] == 'pending') {
+          return json({'error': 'Your request is with us already. We\'ll email you when it\'s decided.'}, 409);
+        }
+        requests.add(b);
+        t['request'] = 'pending';
+        return json(t);
       case '/api/auth/logout':
         return json({'success': true});
     }
