@@ -236,6 +236,32 @@ void main() {
     });
   });
 
+  test('Windows: a program whose installer names no folder is found from its uninstaller (Open works)', () async {
+    // Terrain & Sections 0.3.0 writes no InstallLocation and keeps its folder under
+    // HKCU\\Software\\SurveyXDigital\\TerrainSections, not HKCU\\Software\\SurveyXTerrainSections
+    final tmp = Directory.systemTemp.createTempSync('toolkit-win');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    File(p.join(tmp.path, 'SurveyXTerrainSections.exe')).writeAsStringSync('exe');
+    const key = '${WindowsDetector.uninstallRoot}\\SurveyXTerrainSections';
+    final d = WindowsDetector(
+      places: Places(localAppData: tmp.path, appData: tmp.path),
+      registry: (k) async =>
+          k == key ? {'DisplayVersion': '0.3.0', 'UninstallString': '"${p.join(tmp.path, 'Uninstall.exe')}"'} : null,
+    );
+    final i = await d.find(FeedTool.from(feedTool())!);
+    expect(i.version, '0.3.0');
+    expect(i.folder, tmp.path);
+    expect(i.program, p.join(tmp.path, 'SurveyXTerrainSections.exe'));
+
+    expect(
+      folderOfUninstaller(r'"C:\Users\me\AppData\Local\Programs\T\Uninstall.exe"'),
+      r'C:\Users\me\AppData\Local\Programs\T',
+    );
+    expect(folderOfUninstaller(r'C:\Apps\T\Uninstall.exe /S'), r'C:\Apps\T');
+    expect(folderOfUninstaller('MsiExec.exe /X{123}'), isNull);
+    expect(folderOfUninstaller(null), isNull);
+  });
+
   testWidgets('the Mac screen: a tool with a Mac version can be installed; the rest as before', (t) async {
     final site = FakeSite();
     final feed = jsonDecode(site.feed) as Map<String, Object?>;

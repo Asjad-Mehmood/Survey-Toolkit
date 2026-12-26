@@ -68,6 +68,19 @@ String? htaVersion(String text) {
   return m?.group(1);
 }
 
+/// The folder of an uninstaller from its UninstallString (`"C:\\…\\Uninstall.exe" /S`); null when it
+/// doesn't name an .exe
+String? folderOfUninstaller(String? command) {
+  if (command == null) return null;
+  final t = command.trim();
+  final exe = t.startsWith('"')
+      ? RegExp(r'^"([^"]+\.exe)"', caseSensitive: false).firstMatch(t)?.group(1)
+      : RegExp(r'^(.+?\.exe)(\s|$)', caseSensitive: false).firstMatch(t)?.group(1);
+  if (exe == null) return null;
+  final i = exe.lastIndexOf(RegExp(r'[\\/]'));
+  return i <= 0 ? null : exe.substring(0, i);
+}
+
 /// A path from the registry without the quotes some installers put round it
 String unquote(String s) {
   final t = s.trim();
@@ -244,7 +257,9 @@ class WindowsDetector implements Detector {
           final own = await _reg('HKCU\\Software\\${i.registryKey}');
           folder = own == null ? null : own['InstallDir'];
         }
-        folder = folder == null ? null : unquote(folder);
+        // an installer that writes neither (Terrain & Sections 0.3.0): its uninstaller's folder
+        if (folder == null || folder.isEmpty) folder = folderOfUninstaller(apps['UninstallString']);
+        folder = folder == null || folder.isEmpty ? null : unquote(folder);
         String? program;
         if (folder != null) {
           for (final exe in i.exe) {
