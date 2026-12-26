@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:survey_toolkit/src/screens/tools_screen.dart';
 import 'package:survey_toolkit/src/toolkit/detect.dart';
 import 'package:survey_toolkit/src/workspace/app_view_mac.dart';
@@ -45,7 +46,10 @@ void main() {
     expect(macLine(roadpro), 'Runs inside AutoCAD for Windows');
     final slope = h.model.tools.firstWhere((t) => t.id == 'slope');
     expect(macAppOf(slope)!.id, 'slope');
-    expect(Places.mac({'HOME': '/Users/me'}).toolkit, '/Users/me/Library/Application Support/Survey Toolkit');
+    expect(
+      Places.mac({'HOME': '/Users/me'}).toolkit,
+      p.join('/Users/me', 'Library', 'Application Support', 'Survey Toolkit'),
+    );
   });
 
   test('a file a web app saves is read, with a safe name', () {
