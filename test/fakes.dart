@@ -252,14 +252,24 @@ class Harness {
     ToolInstaller? installer,
     bool lookOnly = false,
     this.realNative,
+    this.mac = false,
   }) {
     background = Background(tray: tray, startup: startup);
     account = Account(Api(base: 'https://www.surveyxdigital.com', client: site.client), store);
-    this.installer = lookOnly ? null : installer ?? FakeInstaller();
-    model = ToolkitModel(account: account, store: store, detector: detector ?? typicalPc(), installer: this.installer);
+    this.installer = lookOnly || mac ? null : installer ?? FakeInstaller();
+    model = ToolkitModel(
+      account: account,
+      store: store,
+      detector: mac ? const NoProgramsDetector() : detector ?? typicalPc(),
+      installer: this.installer,
+      windowsPrograms: !mac,
+    );
     settings = AppSettings(store);
   }
   late final ToolInstaller? installer;
+
+  /// The Toolkit for Mac: no Windows programs, no installer
+  final bool mac;
 
   /// The real programs that are part of the Toolkit instead of stand-ins (screenshots)
   final NativeViewFactory? realNative;
@@ -299,7 +309,7 @@ class Harness {
     checkUpdates: false,
     views: _view,
     native: realNative ?? _native,
-    roadproPc: roadproPc,
+    roadproPc: mac ? const NoAutocadPc() : roadproPc,
     background: background,
   );
 }

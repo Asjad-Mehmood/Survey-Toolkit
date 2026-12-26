@@ -67,10 +67,13 @@ class SettingsScreen extends StatelessWidget {
                         SegmentedButton<ThemeMode>(
                           key: const ValueKey('theme'),
                           showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: ThemeMode.system, label: Text('As Windows')),
-                            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                          segments: [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              label: Text(model.windowsPrograms ? 'As Windows' : 'As macOS'),
+                            ),
+                            const ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                            const ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
                           ],
                           selected: {settings.themeMode},
                           onSelectionChanged: (s) => settings.themeMode = s.first,

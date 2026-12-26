@@ -10,6 +10,7 @@ import 'src/account/api.dart';
 import 'src/app.dart';
 import 'src/brand.dart';
 import 'src/cli.dart';
+import 'src/roadpro/roadpro_pc.dart';
 import 'src/state/store.dart';
 import 'src/support/crash_log.dart';
 import 'src/toolkit/detect.dart';
@@ -17,6 +18,7 @@ import 'src/toolkit/installer.dart';
 import 'src/toolkit/toolkit_model.dart';
 import 'src/ui/settings.dart';
 import 'src/update/background.dart';
+import 'src/workspace/app_view_mac.dart';
 import 'src/workspace/workspace_shell.dart';
 
 Future<void> main(List<String> args) async {
@@ -24,6 +26,7 @@ Future<void> main(List<String> args) async {
   if (isCommandLine(args)) exit(await runCommandLine(args));
 
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isMacOS) return runMac();
   final places = Places.windows();
   // errors go into the same toolkit.log as the installs, for support
   CrashLog.start(appName: appName, version: appVersion, logPath: places.log);
@@ -61,6 +64,37 @@ Future<void> main(List<String> args) async {
       model: model,
       settings: AppSettings(store),
       background: Background(tray: tray, startup: WindowsStartup()),
+    ),
+  );
+}
+
+/// The Toolkit on a Mac: the web apps (in Safari's engine), Auto Drafting, Project Folder Manager,
+/// the account, trials and help. The tools' Windows programs aren't installed or opened; Home
+/// points to their web apps and pages. No tray, no start at sign-in, no self-update yet.
+Future<void> runMac() async {
+  final places = Places.mac();
+  try {
+    Directory(places.toolkit).createSync(recursive: true);
+  } catch (_) {
+    // the log just isn't written
+  }
+  CrashLog.start(appName: appName, version: appVersion, logPath: places.log);
+  final store = await Store.open();
+  final account = Account(Api(base: apiBase, client: http.Client(), platform: 'macos'), store);
+  final model = ToolkitModel(
+    account: account,
+    store: store,
+    detector: const NoProgramsDetector(),
+    windowsPrograms: false,
+  );
+  runApp(
+    ToolkitApp(
+      account: account,
+      model: model,
+      settings: AppSettings(store),
+      views: macWebViewFactory,
+      roadproPc: const NoAutocadPc(),
+      checkUpdates: false,
     ),
   );
 }

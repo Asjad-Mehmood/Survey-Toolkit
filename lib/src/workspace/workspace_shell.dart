@@ -210,6 +210,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// The page after the apps
   static final _settingsPage = workspaceApps.length + 1;
 
+  bool get _mac => !widget.model.windowsPrograms;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -225,6 +227,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         auto: widget.auto,
         userName: widget.account.user?.display,
         settings: widget.settings,
+        onOpenApp: (id) => _show(workspaceApps.indexWhere((a) => a.id == id) + 1),
       ),
       for (final app in workspaceApps)
         if (app.native)
@@ -237,9 +240,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     ];
     return CallbackShortcuts(
       bindings: {
+        // Ctrl on Windows, ⌘ on a Mac
         for (var i = 0; i <= workspaceApps.length; i++)
-          SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => _show(i),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _show(_settingsPage),
+          SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: !_mac, meta: _mac): () =>
+              _show(i),
+        SingleActivator(LogicalKeyboardKey.comma, control: !_mac, meta: _mac): () => _show(_settingsPage),
         const SingleActivator(LogicalKeyboardKey.f1): () =>
             showHelp(context, appInfo, shortcuts: () => showShortcuts(context), tour: _tour),
       },

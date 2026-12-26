@@ -38,6 +38,7 @@ class ToolkitModel extends ChangeNotifier {
     ProgramStarter? start,
     IsRunning? isRunning,
     this.trialTick = const Duration(minutes: 1),
+    this.windowsPrograms = true,
   }) : _start = start ?? _startDetached,
        _isRunning = isRunning ?? windowsIsRunning {
     final kept = Feed.from(store.readJson(_feedKey));
@@ -60,6 +61,10 @@ class ToolkitModel extends ChangeNotifier {
 
   /// null: install and uninstall aren't offered (look only)
   final ToolInstaller? installer;
+
+  /// The tools' Windows programs can be used on this computer: false on a Mac, where the Toolkit
+  /// shows the web apps, Auto Drafting and Project Folder Manager, and points to the rest
+  final bool windowsPrograms;
 
   static const _feedKey = 'feed';
   static const _checkedKey = 'checked';
@@ -162,7 +167,8 @@ class ToolkitModel extends ChangeNotifier {
 
   /// What this PC has, for Admin → Toolkit (beta). Problems are ignored: it is sent again next time.
   Future<void> report({List<Map<String, Object?>> events = const []}) async {
-    if (account.beta != BetaAccess.tester) return;
+    // a Mac has none of the tools' programs: nothing to report
+    if (account.beta != BetaAccess.tester || !windowsPrograms) return;
     try {
       await api.call('POST', '/api/toolkit/event', {
         'device': {

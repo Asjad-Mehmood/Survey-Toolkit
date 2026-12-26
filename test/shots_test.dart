@@ -65,6 +65,11 @@ void main() {
   }
 
   const desktop = Size(1440, 900);
+  testWidgets('mac', (t) async {
+    debugDisableShadows = false;
+    await shot(t, 'mac-home', Harness(site: FakeSite(), store: signedInStore(), mac: true), desktop);
+    debugDisableShadows = true;
+  }, skip: _dir == null);
   testWidgets('screens', (t) async {
     // real soft shadows, as in the program (tests draw them as black lines otherwise)
     debugDisableShadows = false;

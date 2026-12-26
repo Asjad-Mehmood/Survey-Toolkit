@@ -12,6 +12,7 @@ analyzer:
     - web/**
     - windows/**
     - third_party/**
+    - macos/**
 
 linter:
   rules:

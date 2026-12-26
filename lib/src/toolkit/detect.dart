@@ -74,6 +74,15 @@ String unquote(String s) {
   return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.substring(1, t.length - 1) : t;
 }
 
+/// A computer that can't run the tools' Windows programs (a Mac): none of them is there
+class NoProgramsDetector implements Detector {
+  const NoProgramsDetector();
+  @override
+  Future<Installed> find(FeedTool tool) async => Installed.none;
+  @override
+  Future<bool> hasAutocad() async => false;
+}
+
 abstract class Detector {
   Future<Installed> find(FeedTool tool);
 
@@ -88,6 +97,13 @@ class Places {
   factory Places.windows([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
     return Places(localAppData: env['LOCALAPPDATA'] ?? '', appData: env['APPDATA'] ?? '');
+  }
+
+  /// A Mac: the Toolkit's folder in ~/Library/Application Support (nothing is installed there)
+  factory Places.mac([Map<String, String>? environment]) {
+    final env = environment ?? Platform.environment;
+    final support = p.join(env['HOME'] ?? '', 'Library', 'Application Support');
+    return Places(localAppData: support, appData: support);
   }
 
   final String localAppData;

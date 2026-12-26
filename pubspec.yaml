@@ -51,6 +51,7 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   # 0.4.0 with pen presses sent where the pen is (third_party/webview_windows/README.toolkit.md)
+  webview_flutter: ^4.14.1
   webview_windows:
     path: third_party/webview_windows
 

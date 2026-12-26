@@ -125,6 +125,17 @@ abstract class RoadProPc {
   Future<bool> start(String exe, [List<String> args = const []]);
 }
 
+/// A Mac: RoadPro runs in AutoCAD for Windows, so there is nothing to find or start
+class NoAutocadPc implements RoadProPc {
+  const NoAutocadPc();
+  @override
+  Future<List<AutocadProduct>> autocads() async => const [];
+  @override
+  Future<String?> hub() async => null;
+  @override
+  Future<bool> start(String exe, [List<String> args = const []]) async => false;
+}
+
 /// reg.exe and the files on this PC
 class WindowsRoadProPc implements RoadProPc {
   WindowsRoadProPc({RegistryReader? registry}) : _reg = registry ?? readRegistry;

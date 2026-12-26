@@ -335,6 +335,29 @@ once it has a public release. Nothing changed in the program for this.
 - Not enforced outside the Toolkit: the same program opened from the Start menu isn't counted
   (item 5 below).
 
+## The Toolkit for Mac (test)
+
+A Mac test build, asked for by the owner on 26 Dec 2026. Built by `.github/workflows/mac.yml` on
+every push to main and the work branch; the .dmg is on the run's page (artifact
+`SurveyToolkit-mac-test`, kept 30 days). Not a release: no tag, nothing published.
+
+- **What it does on a Mac:** the account and sign-in, Excel to KML, Traverse & Level and Slope
+  Calculator's web apps inside the window (Safari's engine, `app_view_mac.dart`, same rules as
+  WebView2: the website stays inside, other pages and email open in the browser, files the web
+  apps save are offered with a Save dialog), Auto Drafting and Project Folder Manager (already
+  Mac-ready), trials, Help and Community. ⌘1 to ⌘7 and ⌘, as Ctrl on Windows.
+- **What it doesn't:** the Windows programs aren't installed, updated or opened; Home marks them
+  "Windows only" / "Needs Windows" and offers their page. RoadPro says it runs in AutoCAD for
+  Windows. No tray, no start at sign-in, no self-update, no report of installed programs.
+- **Its files:** `~/Library/Application Support/Survey Toolkit` (the log), the Mac's place for
+  what `%LOCALAPPDATA%\Survey Toolkit` is on a PC. No sandbox; network client only.
+- **Opening it:** ad hoc signed, not with an Apple Developer ID, so macOS asks the first time:
+  right-click Survey Toolkit in Applications → Open, or System Settings → Privacy & Security →
+  Open Anyway.
+- **Owner decisions before a Mac release:** an Apple Developer ID (99 USD a year) to sign and
+  notarize, so it opens without the warning; Mac self-update; whether the Mac build joins the
+  v1.x releases.
+
 ## A professional look (D0 to D4)
 
 The first look was sized like a phone app: 46 px buttons, 14.5 px semi-bold text, a big banner,

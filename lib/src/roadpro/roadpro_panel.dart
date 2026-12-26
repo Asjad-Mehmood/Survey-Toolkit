@@ -229,10 +229,13 @@ class _RoadProPanelState extends State<RoadProPanel> {
               child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))),
             )
           else if (autocads.isEmpty)
-            const Notice(
-              'AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2014 or newer '
-              '(not AutoCAD LT).',
-              kind: NoticeKind.warning,
+            Notice(
+              widget.model.windowsPrograms
+                  ? 'AutoCAD was not found on this PC. RoadPro needs full AutoCAD, Civil 3D or Map 3D 2014 or newer '
+                        '(not AutoCAD LT).'
+                  : 'RoadPro runs inside AutoCAD for Windows, so it isn\'t installed on a Mac. Its commands and '
+                        'guide are here to read.',
+              kind: widget.model.windowsPrograms ? NoticeKind.warning : NoticeKind.info,
             )
           else ...[
             if (!_installed)

@@ -20,6 +20,7 @@ import '../ui/tour.dart';
 import '../ui/widgets.dart';
 import '../update/auto_update.dart';
 import '../update/update_prefs.dart';
+import '../workspace/apps.dart';
 import 'home_hero.dart';
 import 'trial_ui.dart';
 
@@ -27,8 +28,11 @@ import 'trial_ui.dart';
 enum _Show { all, installed, updates }
 
 class ToolsScreen extends StatefulWidget {
-  const ToolsScreen({super.key, required this.model, this.auto, this.userName, this.settings});
+  const ToolsScreen({super.key, required this.model, this.auto, this.userName, this.settings, this.onOpenApp});
   final ToolkitModel model;
+
+  /// Shows a workspace app (its id) in the window: a Mac's Open
+  final ValueChanged<String>? onOpenApp;
 
   /// The automatic updates: "Check for updates" updates what is set to Automatic too
   final AutoUpdater? auto;
@@ -113,20 +117,21 @@ class _ToolsScreenState extends State<ToolsScreen> {
                   ),
                 ],
               ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SegmentedButton<_Show>(
-                  key: const ValueKey('show'),
-                  showSelectedIcon: false,
-                  segments: [
-                    const ButtonSegment(value: _Show.all, label: Text('All')),
-                    const ButtonSegment(value: _Show.installed, label: Text('Installed')),
-                    ButtonSegment(value: _Show.updates, label: Text(updates > 0 ? 'Updates ($updates)' : 'Updates')),
-                  ],
-                  selected: {_show},
-                  onSelectionChanged: (v) => setState(() => _show = v.first),
+              if (model.windowsPrograms)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SegmentedButton<_Show>(
+                    key: const ValueKey('show'),
+                    showSelectedIcon: false,
+                    segments: [
+                      const ButtonSegment(value: _Show.all, label: Text('All')),
+                      const ButtonSegment(value: _Show.installed, label: Text('Installed')),
+                      ButtonSegment(value: _Show.updates, label: Text(updates > 0 ? 'Updates ($updates)' : 'Updates')),
+                    ],
+                    selected: {_show},
+                    onSelectionChanged: (v) => setState(() => _show = v.first),
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -167,7 +172,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                               if (k > i) const SizedBox(width: gap),
                               SizedBox(
                                 width: width,
-                                child: k < tools.length ? ToolCard(tool: tools[k], model: model) : null,
+                                child: k < tools.length
+                                    ? ToolCard(tool: tools[k], model: model, onOpenApp: widget.onOpenApp)
+                                    : null,
                               ),
                             ],
                           ],
@@ -182,18 +189,25 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
     );
 
-    final side = [
-      TourAnchor(
-        id: 'updates',
-        child: _UpdatesCard(
-          model: model,
-          onUpdateAll: model.jobRunning ? null : _updateAll,
-          onCheck: model.busy ? null : _check,
-        ),
-      ),
-      const SizedBox(height: 18),
-      _ActivityCard(model: model),
-    ];
+    final side = !model.windowsPrograms
+        ? [
+            TourAnchor(
+              id: 'updates',
+              child: _MacCard(model: model),
+            ),
+          ]
+        : [
+            TourAnchor(
+              id: 'updates',
+              child: _UpdatesCard(
+                model: model,
+                onUpdateAll: model.jobRunning ? null : _updateAll,
+                onCheck: model.busy ? null : _check,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _ActivityCard(model: model),
+          ];
 
     return Scaffold(
       body: Column(
@@ -251,7 +265,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                model.installer == null
+                                !model.windowsPrograms
+                                    ? 'On a Mac the Toolkit shows the web apps, Auto Drafting and Project Folder Manager '
+                                          'in its own window. The Windows programs are listed with their pages.'
+                                    : model.installer == null
                                     ? 'Look only: the Toolkit shows what is on this PC and what is new. "Get it" opens '
                                           'the tool\'s page in your browser.'
                                     : 'Each tool is installed with its own official installer, checked by its SHA-256 '
@@ -488,15 +505,28 @@ class _Hero extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text('Every survey tool in one place, always up to date.', style: TextStyle(fontSize: 14, color: c.muted)),
+        Text(
+          model.windowsPrograms
+              ? 'Every survey tool in one place, always up to date.'
+              : 'Every survey tool in one place, on your Mac.',
+          style: TextStyle(fontSize: 14, color: c.muted),
+        ),
         const SizedBox(height: 20),
         Wrap(
           spacing: 12,
           runSpacing: 10,
           children: [
             figure('Total tools', '${model.tools.length}', Icons.apps_rounded, 'traverse'),
-            figure('Updates', '$updates', Icons.system_update_alt_rounded, 'folder-manager'),
-            figure('Up to date', '$upToDate', Icons.check_rounded, 'excel-to-kml'),
+            if (model.windowsPrograms) ...[
+              figure('Updates', '$updates', Icons.system_update_alt_rounded, 'folder-manager'),
+              figure('Up to date', '$upToDate', Icons.check_rounded, 'excel-to-kml'),
+            ] else
+              figure(
+                'Work on this Mac',
+                '${model.tools.where((t) => macAppOf(t) != null).length}',
+                Icons.laptop_mac_rounded,
+                'excel-to-kml',
+              ),
           ],
         ),
       ],
@@ -809,9 +839,10 @@ IconData _iconOf(String id) => switch (id) {
 
 /// One tool as a raised card (Home and RoadPro's page)
 class ToolCard extends StatelessWidget {
-  const ToolCard({super.key, required this.tool, required this.model});
+  const ToolCard({super.key, required this.tool, required this.model, this.onOpenApp});
   final FeedTool tool;
   final ToolkitModel model;
+  final ValueChanged<String>? onOpenApp;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -821,16 +852,19 @@ class ToolCard extends StatelessWidget {
       border: Border.all(color: context.colors.line),
       boxShadow: softShadow(context),
     ),
-    child: ToolRow(tool: tool, model: model),
+    child: ToolRow(tool: tool, model: model, onOpenApp: onOpenApp),
   );
 }
 
 /// One tool: its icon and name, its status and versions, the buttons for what to do next, and a
 /// ⋯ menu with the rest. While something happens: the progress, then the result.
 class ToolRow extends StatelessWidget {
-  const ToolRow({super.key, required this.tool, required this.model});
+  const ToolRow({super.key, required this.tool, required this.model, this.onOpenApp});
   final FeedTool tool;
   final ToolkitModel model;
+
+  /// A Mac: shows the tool's app in the Toolkit's window
+  final ValueChanged<String>? onOpenApp;
 
   Future<void> _browse(BuildContext context, String url) async {
     if (!isAllowedUrl(url)) return;
@@ -852,13 +886,17 @@ class ToolRow extends StatelessWidget {
       _ => null,
     };
     final latest = tool.version;
-    final versions = switch (state) {
-      ToolState.checking => 'Looking on this PC…',
-      ToolState.updateAvailable => 'Installed ${installed!.version} → latest $latest',
-      ToolState.upToDate => 'Installed ${installed!.version}, the latest',
-      ToolState.unknown => 'Installed ${installed!.version}',
-      _ => latest == null ? 'Not on this PC' : 'Latest $latest',
-    };
+    final mac = !model.windowsPrograms;
+    final macApp = mac ? macAppOf(tool) : null;
+    final versions = mac
+        ? macLine(tool)
+        : switch (state) {
+            ToolState.checking => 'Looking on this PC…',
+            ToolState.updateAvailable => 'Installed ${installed!.version} → latest $latest',
+            ToolState.upToDate => 'Installed ${installed!.version}, the latest',
+            ToolState.unknown => 'Installed ${installed!.version}',
+            _ => latest == null ? 'Not on this PC' : 'Latest $latest',
+          };
 
     final job = model.jobTool == tool.id;
     final result = model.results[tool.id];
@@ -895,21 +933,29 @@ class ToolRow extends StatelessWidget {
     }
 
     // the buttons: Update is the one filled button on the page's rows; the others are quiet
-    final buttons = <Widget>[
-      if (installed?.program != null) OutlinedButton(onPressed: job ? null : open, child: Text(openLabel(model, tool))),
-      if (state == ToolState.updateAvailable)
-        canAct
-            ? FilledButton(onPressed: canInstall ? () => model.install(tool) : null, child: const Text('Update'))
-            : FilledButton(onPressed: () => _browse(context, tool.page), child: const Text('Get the update')),
-      if (state == ToolState.notInstalled || state == ToolState.needsAutocad)
-        canAct
-            ? OutlinedButton.icon(
-                onPressed: canInstall ? () => model.install(tool) : null,
-                icon: const Icon(Icons.download_rounded),
-                label: const Text('Install'),
-              )
-            : OutlinedButton(onPressed: () => _browse(context, tool.page), child: const Text('Get it')),
-    ];
+    final buttons = mac
+        ? <Widget>[
+            if (macApp != null && onOpenApp != null)
+              FilledButton(onPressed: () => onOpenApp!(macApp.id), child: const Text('Open'))
+            else
+              OutlinedButton(onPressed: () => _browse(context, tool.page), child: const Text('Its page')),
+          ]
+        : <Widget>[
+            if (installed?.program != null)
+              OutlinedButton(onPressed: job ? null : open, child: Text(openLabel(model, tool))),
+            if (state == ToolState.updateAvailable)
+              canAct
+                  ? FilledButton(onPressed: canInstall ? () => model.install(tool) : null, child: const Text('Update'))
+                  : FilledButton(onPressed: () => _browse(context, tool.page), child: const Text('Get the update')),
+            if (state == ToolState.notInstalled || state == ToolState.needsAutocad)
+              canAct
+                  ? OutlinedButton.icon(
+                      onPressed: canInstall ? () => model.install(tool) : null,
+                      icon: const Icon(Icons.download_rounded),
+                      label: const Text('Install'),
+                    )
+                  : OutlinedButton(onPressed: () => _browse(context, tool.page), child: const Text('Get it')),
+          ];
     final more = <PopupMenuEntry<VoidCallback>>[
       if (tool.webApp != null)
         PopupMenuItem(
@@ -940,7 +986,9 @@ class ToolRow extends StatelessWidget {
         ),
       ],
     ];
-    final status = Tag(state.label, color: dot);
+    final status = mac
+        ? Tag(macApp != null ? 'In the Toolkit' : 'Needs Windows', color: macApp != null ? c.rise : null)
+        : Tag(state.label, color: dot);
     final notes = <Widget>[
       if (installed?.note != null || (state == ToolState.needsAutocad && tool.install.needs != null))
         Text(
@@ -948,15 +996,16 @@ class ToolRow extends StatelessWidget {
           style: TextStyle(color: c.muted, fontSize: 12),
         ),
       if (waitText(model, tool, state) case final wait?) Text(wait, style: TextStyle(color: c.muted, fontSize: 12)),
-      if (trialLine(tool.trialMinutes, model.trialOf(tool), signedIn: model.account.signedIn) case final line?)
-        Text(
-          model.counting(tool) ? '$line · counting while it\'s open' : line,
-          style: TextStyle(
-            color: model.trialBlocks(tool) ? c.fall : c.accent,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+      if (!mac)
+        if (trialLine(tool.trialMinutes, model.trialOf(tool), signedIn: model.account.signedIn) case final line?)
+          Text(
+            model.counting(tool) ? '$line · counting while it\'s open' : line,
+            style: TextStyle(
+              color: model.trialBlocks(tool) ? c.fall : c.accent,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
       // the website's notes on a tool are for the owner; a user sees them only when the download
       // can't be checked
       if (tool.download == null && !model.noFeed)
@@ -1012,7 +1061,7 @@ class ToolRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          tool.platform,
+                          mac ? (macAppOf(tool) == null ? 'Windows only' : 'Works on a Mac') : tool.platform,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: c.muted, fontSize: 12),
                         ),
@@ -1234,6 +1283,83 @@ class _ModeRow extends StatelessWidget {
           children: [name, picker],
         ),
       ),
+    );
+  }
+}
+
+/// On a Mac: the workspace app that is this tool, when it works there (a web app, or part of the
+/// Toolkit like Auto Drafting); null for a Windows program (and RoadPro, which runs in AutoCAD)
+WorkspaceApp? macAppOf(FeedTool tool) {
+  for (final a in workspaceApps) {
+    if (a.toolId == tool.id && a.id != 'roadpro') return a;
+  }
+  return null;
+}
+
+/// A Mac card's line under the name
+String macLine(FeedTool tool) {
+  final app = macAppOf(tool);
+  if (app == null) return tool.id == 'roadpro' ? 'Runs inside AutoCAD for Windows' : 'A Windows program';
+  return app.native ? 'Part of the Toolkit on a Mac' : 'The web app, inside the Toolkit';
+}
+
+/// Home's side on a Mac: what works here and what needs Windows
+class _MacCard extends StatelessWidget {
+  const _MacCard({required this.model});
+  final ToolkitModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final here = [
+      for (final t in model.tools)
+        if (macAppOf(t) != null) t.name,
+    ];
+    final windows = [
+      for (final t in model.tools)
+        if (macAppOf(t) == null) t.name,
+    ];
+    Widget list(String title, List<String> names, IconData icon, Color colour) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(fontWeight: FontWeight.w600, color: c.ink, fontSize: 13),
+        ),
+        const SizedBox(height: 6),
+        for (final n in names)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                Icon(icon, size: 15, color: colour),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(n, style: TextStyle(color: c.ink, fontSize: 12.5)),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    return Panel(
+      title: 'On this Mac',
+      description: 'The Toolkit for Mac (test). Open the apps from the sidebar; ⌘1 to ⌘7 switch between them.',
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              list('Work here', here, Icons.check_circle_rounded, c.rise),
+              if (windows.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                list('Need a Windows PC', windows, Icons.desktop_windows_outlined, c.muted),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
