@@ -39,6 +39,28 @@ class FeedDownload {
   }
 }
 
+/// The Mac version of a Windows program, in the same release: a zip of its .app, installed into
+/// ~/Applications by the Toolkit on a Mac (the website's FeedMac). Toolkits before 1.5 ignore it.
+class FeedMac {
+  const FeedMac({required this.version, required this.download, required this.app});
+  final String version;
+  final FeedDownload download;
+
+  /// The app's folder in the zip and in Applications, for example "SurveyX Terrain & Sections.app"
+  final String app;
+
+  static final _appName = RegExp(r'^[A-Za-z0-9 _.&()-]{1,80}\.app$');
+
+  static FeedMac? from(Object? j) {
+    if (j is! Map<String, Object?>) return null;
+    final version = j['version'], app = j['app'];
+    final dl = FeedDownload.from(j);
+    if (dl == null || version is! String || !looksLikeVersion(version)) return null;
+    if (app is! String || !_appName.hasMatch(app) || app.contains('..')) return null;
+    return FeedMac(version: version, download: dl, app: app);
+  }
+}
+
 /// How a tool is found (and later installed) on a PC
 class InstallInfo {
   const InstallInfo({
@@ -53,7 +75,8 @@ class InstallInfo {
     this.needs,
   });
 
-  /// installer (NSIS, in the registry), autocad-bundle (RoadPro) or zip (Project Folder Manager)
+  /// installer (NSIS, in the registry), autocad-bundle (RoadPro) or zip (Project Folder Manager);
+  /// on a Mac, mac-app: a tool's Mac version ([FeedTool.forMac]), never read from the feed
   final String kind;
   final String? registryKey;
   final List<String> exe;
@@ -116,6 +139,7 @@ class FeedTool {
     this.download,
     this.problems = const [],
     this.trialMinutes,
+    this.mac,
   });
 
   final String id;
@@ -135,6 +159,31 @@ class FeedTool {
   /// The minutes each account may use it before asking for access (Admin → Survey Toolkit → Apps);
   /// null: free to use. Toolkits before 0.9 don't read it.
   final int? trialMinutes;
+
+  /// The Mac version, when the program has one
+  final FeedMac? mac;
+
+  /// On a Mac: this tool as its Mac version, installed and updated like a program (kind mac-app,
+  /// the .app's name in [InstallInfo.main]); null when it has none
+  FeedTool? forMac() {
+    final m = mac;
+    if (m == null) return null;
+    return FeedTool(
+      id: id,
+      name: name,
+      platform: 'Mac',
+      page: page,
+      webApp: webApp,
+      version: m.version,
+      released: released,
+      notes: notes,
+      download: m.download,
+      install: InstallInfo(kind: 'mac-app', main: m.app),
+      problems: problems,
+      trialMinutes: trialMinutes,
+      mac: m,
+    );
+  }
 
   static int? _trial(Object? v) {
     if (v is! Map) return null;
@@ -163,6 +212,7 @@ class FeedTool {
       install: install,
       problems: [if (j['problems'] is List) ...(j['problems']! as List).whereType<String>()],
       trialMinutes: _trial(j['trial']),
+      mac: FeedMac.from(j['mac']),
     );
   }
 }

@@ -63,7 +63,8 @@ class ToolkitModel extends ChangeNotifier {
   final ToolInstaller? installer;
 
   /// The tools' Windows programs can be used on this computer: false on a Mac, where the Toolkit
-  /// shows the web apps, Auto Drafting and Project Folder Manager, and points to the rest
+  /// shows the web apps, Auto Drafting and Project Folder Manager, installs the tools that have a
+  /// Mac version ([FeedTool.forMac]) and points to the rest
   final bool windowsPrograms;
 
   static const _feedKey = 'feed';
@@ -83,7 +84,11 @@ class ToolkitModel extends ChangeNotifier {
   Feed? _feed;
 
   /// The tools: from the website's feed, or the built-in list before it has been reached
-  List<FeedTool> get tools => _feed?.tools ?? builtInTools;
+  /// On a Mac a tool with a Mac version is that version (installed, updated and opened like a program)
+  List<FeedTool> get tools {
+    final all = _feed?.tools ?? builtInTools;
+    return windowsPrograms ? all : [for (final t in all) t.forMac() ?? t];
+  }
 
   /// The feed shown was kept from an earlier check (no connection now)
   bool fromKept = false;
@@ -405,7 +410,13 @@ class ToolkitModel extends ChangeNotifier {
   bool get jobRunning => jobTool != null;
 
   /// Can the Toolkit install or update this tool now?
-  bool canInstall(FeedTool t) => installer != null && t.download != null && t.version != null && !jobRunning;
+  /// On a Mac only a tool's Mac version is installed.
+  bool canInstall(FeedTool t) =>
+      installer != null &&
+      (windowsPrograms || t.install.kind == 'mac-app') &&
+      t.download != null &&
+      t.version != null &&
+      !jobRunning;
 
   /// Why the Toolkit can't uninstall this tool, or null when it can
   String? cannotUninstall(FeedTool t) {

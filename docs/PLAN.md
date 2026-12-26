@@ -346,9 +346,18 @@ every push to main and the work branch; the .dmg is on the run's page (artifact
   WebView2: the website stays inside, other pages and email open in the browser, files the web
   apps save are offered with a Save dialog), Auto Drafting and Project Folder Manager (already
   Mac-ready), trials, Help and Community. ⌘1 to ⌘7 and ⌘, as Ctrl on Windows.
-- **What it doesn't:** the Windows programs aren't installed, updated or opened; Home marks them
+- **What it doesn't:** the Windows programs without a Mac version aren't installed, updated or opened; Home marks them
   "Windows only" / "Needs Windows" and offers their page. RoadPro says it runs in AutoCAD for
   Windows. No tray, no start at sign-in, no self-update, no report of installed programs.
+- **Tools with a Mac version** (Terrain & Sections from 0.3.0): the website's feed gives the
+  tool a `mac` entry (a zip of the .app, its SHA-256 and the app's name, from the release's
+  `SurveyXTerrainSections-mac.zip` and `latest-mac.json`). The Toolkit installs it into
+  `~/Applications` (no administrator password), checks the download's SHA-256, unpacks it with
+  Apple's `ditto` beside it, checks the app's name and version in its Info.plist, then swaps it in.
+  It finds a copy in `~/Applications` or `/Applications`, offers Update when the feed's version is
+  newer, never replaces an app that is open (quit it with ⌘Q first), opens it as Finder does
+  (`open`), counts trial use while it's open, and removes only a copy in `~/Applications`. The
+  card says "Mac app" and has the same Install, Update and Open buttons as on Windows.
 - **Its files:** `~/Library/Application Support/Survey Toolkit` (the log), the Mac's place for
   what `%LOCALAPPDATA%\Survey Toolkit` is on a PC. No sandbox; network client only.
 - **Opening it:** ad hoc signed, not with an Apple Developer ID, so macOS asks the first time:

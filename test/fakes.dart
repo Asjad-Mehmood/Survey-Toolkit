@@ -256,11 +256,11 @@ class Harness {
   }) {
     background = Background(tray: tray, startup: startup);
     account = Account(Api(base: 'https://www.surveyxdigital.com', client: site.client), store);
-    this.installer = lookOnly || mac ? null : installer ?? FakeInstaller();
+    this.installer = lookOnly ? null : installer ?? (mac ? null : FakeInstaller());
     model = ToolkitModel(
       account: account,
       store: store,
-      detector: mac ? const NoProgramsDetector() : detector ?? typicalPc(),
+      detector: detector ?? (mac ? const NoProgramsDetector() : typicalPc()),
       installer: this.installer,
       windowsPrograms: !mac,
     );
@@ -268,7 +268,7 @@ class Harness {
   }
   late final ToolInstaller? installer;
 
-  /// The Toolkit for Mac: no Windows programs, no installer
+  /// The Toolkit for Mac: no Windows programs; an installer only when the test gives one
   final bool mac;
 
   /// The real programs that are part of the Toolkit instead of stand-ins (screenshots)

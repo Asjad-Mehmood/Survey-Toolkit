@@ -12,6 +12,9 @@
 //      Start menu shortcut, keeping the user's settings file.
 //   4. Afterwards the tool is looked for again: the job only counts as done when the new version
 //      is there.
+//   On a Mac, a tool's Mac version (kind mac-app): its zip is unpacked with Apple's ditto next to
+//   ~/Applications, the .app inside is checked (its name and version), then put in place of the
+//   old one. An app that is open is never replaced: the user quits it first.
 // Every step goes into %LOCALAPPDATA%\Survey Toolkit\toolkit.log for support.
 import 'dart:async';
 import 'dart:convert';
@@ -31,6 +34,9 @@ typedef RunProgram = Future<int> Function(String exe, List<String> args);
 
 /// Is a program with this file name (ExcelToKML.exe) running?
 typedef IsRunning = Future<bool> Function(String exeName);
+
+/// Unpacks a zip into a folder, keeping what a Mac app needs (on a Mac: ditto -x -k)
+typedef UnpackZip = Future<void> Function(String zip, String folder);
 
 /// Makes a Windows shortcut (.lnk)
 typedef MakeShortcut = Future<void> Function({required String link, required String target, required String folder});
@@ -103,13 +109,15 @@ class ToolInstaller {
     RunProgram? run,
     IsRunning? isRunning,
     MakeShortcut? shortcut,
+    UnpackZip? unpack,
     this.maxDownloadBytes = 500 * 1024 * 1024,
     this.waitForUninstall = const Duration(seconds: 60),
     this.waitForInstall = const Duration(seconds: 20),
   }) : _client = client ?? http.Client(),
        _run = run ?? runAndWait,
        _isRunning = isRunning ?? windowsIsRunning,
-       _shortcut = shortcut ?? windowsShortcut;
+       _shortcut = shortcut ?? windowsShortcut,
+       _unpack = unpack ?? macUnpack;
 
   final Places places;
   final Detector detector;
@@ -117,6 +125,7 @@ class ToolInstaller {
   final RunProgram _run;
   final IsRunning _isRunning;
   final MakeShortcut _shortcut;
+  final UnpackZip _unpack;
   final int maxDownloadBytes;
   final Duration waitForUninstall;
 
@@ -160,6 +169,8 @@ class ToolInstaller {
           await _installBundle(t, await file.readAsBytes());
         case 'zip':
           await _installZip(t, await file.readAsBytes(), current);
+        case 'mac-app':
+          await _installMacApp(t, file, current);
         default:
           throw _Refused('The Toolkit doesn\'t know how to install ${t.name}.');
       }
@@ -170,7 +181,7 @@ class ToolInstaller {
         throw _Refused(
           now.found
               ? '${t.name} was installed, but the version found is ${now.version}, not ${t.version}.'
-              : '${t.name} was installed, but it can\'t be found on this PC afterwards.',
+              : '${t.name} was installed, but it can\'t be found on this ${t.install.kind == 'mac-app' ? 'Mac' : 'PC'} afterwards.',
         );
       }
       log('  done: ${found.version}');
@@ -207,12 +218,16 @@ class ToolInstaller {
   /// What to do when [running] is open: close it, then press the button again
   String _closeFirst(FeedTool t, String running, String button) => running.toLowerCase() == 'acad.exe'
       ? 'Close AutoCAD and Civil 3D first (save your drawings), then press $button again. ${t.name} loads the next time AutoCAD starts.'
+      : t.install.kind == 'mac-app'
+      ? 'Quit ${t.name} first (⌘Q in it), then press $button again.'
       : 'Close ${t.name} first, then press $button again.';
 
   Future<String?> _openProgram(FeedTool t, [Installed? current]) async {
     final names = switch (t.install.kind) {
       'installer' => [...t.install.exe, if (current?.program != null) p.basename(current!.program!)],
       'zip' => [?t.install.main],
+      // a Mac app: its program file, read from the copy that is there
+      'mac-app' => [if (current?.program != null) p.basename(current!.program!)],
       // AutoCAD (Civil 3D and Map 3D run as acad.exe too) keeps the plugin it loaded at start-up:
       // updating while it's open looked as if nothing changed, so it's closed first
       'autocad-bundle' => const ['acad.exe'],
@@ -359,6 +374,51 @@ class ToolInstaller {
     }
   }
 
+  /// A Mac app: unpacked into a hidden folder beside where it goes (same disk, so it can be moved
+  /// in whole), checked, then swapped in. An update goes where the app is; a new one into
+  /// ~/Applications.
+  Future<void> _installMacApp(FeedTool t, File zip, Installed? current) async {
+    final app = t.install.main;
+    if (app == null || app.contains('/') || !app.endsWith('.app')) {
+      throw _Refused('The Toolkit doesn\'t know how to install ${t.name}.');
+    }
+    final target = current?.folder != null && p.basename(current!.folder!) == app
+        ? current.folder!
+        : p.join(places.applications, app);
+    final parent = p.dirname(target);
+    if (places.applications.isEmpty) throw _Refused('The Toolkit doesn\'t know where Applications is on this Mac.');
+    Directory(parent).createSync(recursive: true);
+    final staging = Directory(p.join(parent, '.survey-toolkit-${t.id}'));
+    if (staging.existsSync()) staging.deleteSync(recursive: true);
+    staging.createSync();
+    try {
+      await _unpack(zip.path, staging.path);
+      // only the app at the top (and the __MACOSX folder some zips carry)
+      final top = staging.listSync().map((e) => p.basename(e.path)).where((n) => n != '__MACOSX').toList();
+      if (top.length != 1 || top.single != app) {
+        throw _Refused('The download doesn\'t hold $app as expected. Nothing was installed.');
+      }
+      final fresh = Directory(p.join(staging.path, app));
+      final info = await readMacApp(fresh.path);
+      if (info == null) {
+        throw _Refused('The download\'s $app isn\'t a Mac app the Toolkit can read. Nothing was installed.');
+      }
+      if (compareVersions(info.version, t.version!) != 0) {
+        throw _Refused('The download holds ${t.name} ${info.version}, not ${t.version}. Nothing was installed.');
+      }
+      final program = File(p.join(fresh.path, 'Contents', 'MacOS', info.executable));
+      if (!program.existsSync()) throw _Refused('The download\'s $app has no program inside. Nothing was installed.');
+      _swapIn(fresh, Directory(target));
+      log('  app in $target');
+    } finally {
+      try {
+        if (staging.existsSync()) staging.deleteSync(recursive: true);
+      } catch (_) {
+        // removed with the next install
+      }
+    }
+  }
+
   /// After Project Folder Manager 7 is installed over a 6.2 copy the Toolkit unzipped: that copy's
   /// program files and Start menu shortcut go. Its settings file stays, so version 7 can offer to
   /// bring the settings in. A copy the user unzipped somewhere else is left as it is.
@@ -407,6 +467,11 @@ class ToolInstaller {
     if (t.install.kind == 'zip' && (i.folder == null || !p.equals(i.folder!, places.folderManager))) {
       return 'This copy of ${t.name} was not installed by the Toolkit. Delete its folder yourself if you no longer need it.';
     }
+    if (t.install.kind == 'mac-app' &&
+        (i.folder == null || places.applications.isEmpty || !p.isWithin(places.applications, i.folder!))) {
+      return 'This copy of ${t.name} is in ${i.folder == null ? 'another folder' : p.dirname(i.folder!)}, not installed by the Toolkit. '
+          'Drag it to the Bin yourself if you no longer need it.';
+    }
     if (t.install.kind == 'installer' && (i.folder == null || !File(p.join(i.folder!, 'Uninstall.exe')).existsSync())) {
       return '${t.name}\'s uninstaller was not found. Remove it from Windows Settings → Apps.';
     }
@@ -431,6 +496,9 @@ class ToolInstaller {
         case 'autocad-bundle':
           final b = Directory(places.roadproBundle);
           if (b.existsSync()) b.deleteSync(recursive: true);
+        case 'mac-app':
+          final app = Directory(current.folder!);
+          if (app.existsSync()) app.deleteSync(recursive: true);
         case 'zip':
           final folder = current.folder!;
           for (final name in t.install.files) {
@@ -491,6 +559,40 @@ String packageContents(String version, String main) {
   </Components>
 </ApplicationPackage>
 ''';
+}
+
+// ------------------------------------------------------------------ Mac
+
+/// Unpacks a zip the way Finder does, keeping the app's permissions and signature (ditto -x -k)
+Future<void> macUnpack(String zip, String folder) async {
+  final r = await Process.run('/usr/bin/ditto', ['-x', '-k', zip, folder]);
+  if (r.exitCode != 0) throw ProcessException('ditto', ['-x', '-k', zip, folder], '${r.stderr}', r.exitCode);
+}
+
+/// Is a program with this name running (pgrep -x, the program file's name)?
+Future<bool> macIsRunning(String name) async {
+  try {
+    final r = await Process.run('/usr/bin/pgrep', ['-x', name]);
+    return r.exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Opens a Mac app through macOS (the same as double-clicking it); [program] is the app's program
+/// file inside it (….app/Contents/MacOS/…), or another program, which is started directly
+Future<void> macStart(String program, List<String> args, String folder) async {
+  final i = program.indexOf('.app/Contents/MacOS/');
+  if (i < 0) {
+    await Process.start(program, args, mode: ProcessStartMode.detached, workingDirectory: folder);
+    return;
+  }
+  final app = program.substring(0, i + 4);
+  final r = await Process.run('/usr/bin/open', [
+    app,
+    if (args.isNotEmpty) ...['--args', ...args],
+  ]);
+  if (r.exitCode != 0) throw ProcessException('open', [app], '${r.stderr}', r.exitCode);
 }
 
 // ------------------------------------------------------------------ Windows

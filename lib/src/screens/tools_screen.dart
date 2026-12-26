@@ -523,7 +523,7 @@ class _Hero extends StatelessWidget {
             ] else
               figure(
                 'Work on this Mac',
-                '${model.tools.where((t) => macAppOf(t) != null).length}',
+                '${model.tools.where(worksOnMac).length}',
                 Icons.laptop_mac_rounded,
                 'excel-to-kml',
               ),
@@ -886,16 +886,17 @@ class ToolRow extends StatelessWidget {
       _ => null,
     };
     final latest = tool.version;
-    final mac = !model.windowsPrograms;
+    // on a Mac a tool with a Mac version has the same buttons as on Windows
+    final mac = !model.windowsPrograms && tool.install.kind != 'mac-app';
     final macApp = mac ? macAppOf(tool) : null;
     final versions = mac
         ? macLine(tool)
         : switch (state) {
-            ToolState.checking => 'Looking on this PC…',
+            ToolState.checking => 'Looking on this ${model.windowsPrograms ? 'PC' : 'Mac'}…',
             ToolState.updateAvailable => 'Installed ${installed!.version} → latest $latest',
             ToolState.upToDate => 'Installed ${installed!.version}, the latest',
             ToolState.unknown => 'Installed ${installed!.version}',
-            _ => latest == null ? 'Not on this PC' : 'Latest $latest',
+            _ => latest == null ? 'Not on this ${model.windowsPrograms ? 'PC' : 'Mac'}' : 'Latest $latest',
           };
 
     final job = model.jobTool == tool.id;
@@ -912,6 +913,8 @@ class ToolRow extends StatelessWidget {
           content: Text(
             tool.install.kind == 'installer'
                 ? '${tool.name} is removed with its own uninstaller, the same as from Windows Settings → Apps.'
+                : tool.install.kind == 'mac-app'
+                ? '${tool.name} is removed from Applications. Your saved projects stay where you saved them.'
                 : tool.install.kind == 'zip'
                 ? 'The program files are removed. Your settings file is kept, so a new install remembers them.'
                 : 'RoadPro is removed from AutoCAD. Roads already drawn stay in your drawings.',
@@ -1061,7 +1064,11 @@ class ToolRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          mac ? (macAppOf(tool) == null ? 'Windows only' : 'Works on a Mac') : tool.platform,
+                          mac
+                              ? (macAppOf(tool) == null ? 'Windows only' : 'Works on a Mac')
+                              : !model.windowsPrograms
+                              ? 'Mac app'
+                              : tool.platform,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: c.muted, fontSize: 12),
                         ),
@@ -1296,6 +1303,9 @@ WorkspaceApp? macAppOf(FeedTool tool) {
   return null;
 }
 
+/// On a Mac: the tool works here (its web app, part of the Toolkit, or its Mac version)
+bool worksOnMac(FeedTool tool) => tool.install.kind == 'mac-app' || macAppOf(tool) != null;
+
 /// A Mac card's line under the name
 String macLine(FeedTool tool) {
   final app = macAppOf(tool);
@@ -1313,11 +1323,11 @@ class _MacCard extends StatelessWidget {
     final c = context.colors;
     final here = [
       for (final t in model.tools)
-        if (macAppOf(t) != null) t.name,
+        if (worksOnMac(t)) t.name,
     ];
     final windows = [
       for (final t in model.tools)
-        if (macAppOf(t) == null) t.name,
+        if (!worksOnMac(t)) t.name,
     ];
     Widget list(String title, List<String> names, IconData icon, Color colour) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,

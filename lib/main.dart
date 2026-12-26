@@ -69,8 +69,9 @@ Future<void> main(List<String> args) async {
 }
 
 /// The Toolkit on a Mac: the web apps (in Safari's engine), Auto Drafting, Project Folder Manager,
-/// the account, trials and help. The tools' Windows programs aren't installed or opened; Home
-/// points to their web apps and pages. No tray, no start at sign-in, no self-update yet.
+/// the account, trials and help, and the tools that have a Mac version (Terrain & Sections), which
+/// it installs, updates and opens. The other tools' Windows programs aren't; Home points to their
+/// web apps and pages. No tray, no start at sign-in, no self-update yet.
 Future<void> runMac() async {
   final places = Places.mac();
   try {
@@ -81,10 +82,15 @@ Future<void> runMac() async {
   CrashLog.start(appName: appName, version: appVersion, logPath: places.log);
   final store = await Store.open();
   final account = Account(Api(base: apiBase, client: http.Client(), platform: 'macos'), store);
+  // the tools with a Mac version are installed into ~/Applications and opened from the Toolkit
+  final detector = MacAppsDetector(places);
   final model = ToolkitModel(
     account: account,
     store: store,
-    detector: const NoProgramsDetector(),
+    detector: detector,
+    installer: ToolInstaller(places: places, detector: detector, isRunning: macIsRunning),
+    start: macStart,
+    isRunning: macIsRunning,
     windowsPrograms: false,
   );
   runApp(

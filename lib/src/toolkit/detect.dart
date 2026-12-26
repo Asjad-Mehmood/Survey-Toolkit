@@ -74,6 +74,67 @@ String unquote(String s) {
   return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.substring(1, t.length - 1) : t;
 }
 
+/// A string value from an XML Info.plist: `<key>CFBundleShortVersionString</key><string>0.3.0</string>`
+String? plistString(String xml, String key) {
+  final m = RegExp('<key>${RegExp.escape(key)}</key>\\s*<string>([^<]{1,200})</string>').firstMatch(xml);
+  return m?.group(1)?.trim();
+}
+
+/// A Mac app's version and program file, from its Contents/Info.plist (an XML plist; a binary one
+/// is read through plutil); null when it isn't an app
+Future<({String version, String executable})?> readMacApp(String appPath) async {
+  final plist = File(p.join(appPath, 'Contents', 'Info.plist'));
+  if (!plist.existsSync()) return null;
+  var text = '';
+  try {
+    final bytes = plist.readAsBytesSync();
+    if (bytes.length > 4 && String.fromCharCodes(bytes.take(6)) == 'bplist') {
+      final r = await Process.run('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', plist.path]);
+      if (r.exitCode != 0) return null;
+      text = r.stdout as String;
+    } else {
+      text = String.fromCharCodes(bytes);
+    }
+  } catch (_) {
+    return null;
+  }
+  final version = plistString(text, 'CFBundleShortVersionString');
+  final exe = plistString(text, 'CFBundleExecutable');
+  if (version == null || !looksLikeVersion(version) || exe == null || exe.contains('/')) return null;
+  return (version: version, executable: exe);
+}
+
+/// A Mac: the tools' Mac versions (kind mac-app) in ~/Applications or /Applications. The Windows
+/// programs aren't there. Installed.folder is the .app; Installed.program its program file, which
+/// the Toolkit opens through the app and watches for a trial.
+class MacAppsDetector implements Detector {
+  const MacAppsDetector(this.places, {this.systemApplications = '/Applications'});
+  final Places places;
+  final String systemApplications;
+
+  @override
+  Future<Installed> find(FeedTool tool) async {
+    final app = tool.install.main;
+    if (tool.install.kind != 'mac-app' || app == null) return Installed.none;
+    for (final dir in [places.applications, systemApplications]) {
+      if (dir.isEmpty) continue;
+      final path = p.join(dir, app);
+      if (!Directory(path).existsSync()) continue;
+      final info = await readMacApp(path);
+      if (info == null) continue;
+      return Installed(
+        version: info.version,
+        folder: path,
+        program: p.join(path, 'Contents', 'MacOS', info.executable),
+      );
+    }
+    return Installed.none;
+  }
+
+  @override
+  Future<bool> hasAutocad() async => false;
+}
+
 /// A computer that can't run the tools' Windows programs (a Mac): none of them is there
 class NoProgramsDetector implements Detector {
   const NoProgramsDetector();
@@ -92,22 +153,27 @@ abstract class Detector {
 
 /// Where things are on this PC. Real Windows folders in the program; a temporary folder in tests.
 class Places {
-  Places({required this.localAppData, required this.appData});
+  Places({required this.localAppData, required this.appData, this.applications = ''});
 
   factory Places.windows([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
     return Places(localAppData: env['LOCALAPPDATA'] ?? '', appData: env['APPDATA'] ?? '');
   }
 
-  /// A Mac: the Toolkit's folder in ~/Library/Application Support (nothing is installed there)
+  /// A Mac: the Toolkit's folder in ~/Library/Application Support; apps go into ~/Applications
   factory Places.mac([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
-    final support = p.join(env['HOME'] ?? '', 'Library', 'Application Support');
-    return Places(localAppData: support, appData: support);
+    final home = env['HOME'] ?? '';
+    final support = p.join(home, 'Library', 'Application Support');
+    return Places(localAppData: support, appData: support, applications: p.join(home, 'Applications'));
   }
 
   final String localAppData;
   final String appData;
+
+  /// A Mac: the user's own Applications folder (~/Applications), where the Toolkit installs Mac
+  /// apps without asking for an administrator password. Empty on a PC.
+  final String applications;
 
   /// The Toolkit's own folder: %LOCALAPPDATA%\Survey Toolkit (the program itself is in Program)
   String get toolkit => p.join(localAppData, 'Survey Toolkit');
